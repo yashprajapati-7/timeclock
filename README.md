@@ -65,6 +65,12 @@ When **Rounding starts** (Settings → Pay rules) is set to a Monday, paid times
 
 Raw clock times are never changed: the Shifts page always shows actual and paid times side by side, and earlier weeks are never re-priced. **Note:** most of these rules favour the employer. Check them against your award / Fair Work obligations before relying on them; you can switch rounding off at any time.
 
+When **Break rounding starts** (Settings → Break rules) is set to a Monday, shifts from that day on deduct only the break actually taken, rounded:
+
+- No break taken → nothing deducted (the break rule is not used).
+- Within **2 minutes** of 15, 30, 45, 60… → that figure (28–32 → 30, 43–47 → 45).
+- Otherwise → rounded **up** to the next 5 minutes (33 → 35, 38 → 40, 41 → 45).
+
 ## Payments
 
 The **Payments** tab is a record of the money actually given to staff for each pay week. It shows each person's net pay, cash given, bank given, how much is still to pay and a status: NOT PAID, PART PAID, PAID or OVERPAID. **+ Record** saves an amount, cash or bank, the date it was given and an optional note. You can record several payments for one week, for example some cash on Friday and the rest by bank on Monday. Fixed-rate staff are paid in cash only. Payments can be removed (with undo), are kept in backups, and an employee with payment history can only be set Inactive, not deleted.

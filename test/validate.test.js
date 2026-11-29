@@ -98,3 +98,9 @@ test('employee pay type accepts fixed rate', async () => {
   const { validateEmployee } = await import('../src/validate.js');
   assert.equal(validateEmployee({ name: 'A', payType: 'fixed', rate1: 25 }).payType, 'fixed');
 });
+
+test('validateSettings breakRoundFrom must be a Monday or empty', () => {
+  assert.equal(validateSettings({ breakRoundFrom: '2026-11-02' }).breakRoundFrom, '2026-11-02');
+  assert.equal(validateSettings({ breakRoundFrom: '' }).breakRoundFrom, null);
+  assert.throws(() => validateSettings({ breakRoundFrom: '2026-11-03' }), /Monday/);
+});

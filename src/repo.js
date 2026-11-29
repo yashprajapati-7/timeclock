@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS = {
   tierHours: 24,            // pay rate 1 for the first N paid hours of the week, rate 2 after
   breakMode: 'greater',     // policy | actual | greater
   breakRules: [ {h:4,m:15}, {h:5,m:30}, {h:7,m:60}, {h:10,m:90} ],
+  breakRoundFrom: null,     // Monday from which only the break taken counts, rounded (pay.js roundBreak); null = off
   theme: 'auto',            // auto | light | dark
   kioskIdleSec: 20,
   adminTimeoutMin: 5,

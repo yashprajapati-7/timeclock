@@ -12,6 +12,13 @@ export function policyBreak(hours, rules){
   return m;
 }
 
+// Break taken → break deducted: within 2 min of a quarter hour (15/30/45…) counts as that quarter hour,
+// anything else is rounded up to the next 5 minutes. No break → 0.
+export function roundBreak(min){
+  const q = Math.round(min / 15) * 15;
+  return Math.abs(min - q) <= 2 ? q : Math.ceil(min / 5) * 5;
+}
+
 // ----- Roster matching -----
 // Rostered span on the local wall clock; an end at or before the start finishes the next day.
 export function rosterSpan(entry, day){
@@ -103,7 +110,10 @@ export function shift(sh, st, now = Date.now(), match){
     return a + Math.max(0, Math.round((e - s) / MIN));
   }, 0);
   const policy = policyBreak(spanMin / 60, st.breakRules);
-  const ded = Math.min(spanMin, st.breakMode === 'policy' ? policy : st.breakMode === 'actual' ? actual : Math.max(policy, actual));
+  // From breakRoundFrom on, only the break actually taken counts (rounded); earlier shifts keep the break mode.
+  const rounded = st.breakRoundFrom && ymd(sh.in) >= st.breakRoundFrom;
+  const ded = Math.min(spanMin, rounded ? roundBreak(actual)
+    : st.breakMode === 'policy' ? policy : st.breakMode === 'actual' ? actual : Math.max(policy, actual));
   return { total: totalMin / 60, actual, policy, ded, paid: (spanMin - ded) / 60, open: sh.out == null,
     paidIn: p.paidIn, paidOut: p.paidOut, span: spanMin / 60, lateMin: p.lateMin, earlyMin: p.earlyMin, overMin: p.overMin,
     roster: match?.entry ?? null };

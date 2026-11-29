@@ -732,6 +732,9 @@ const Views = {
             ${opt('policy', st.breakMode, 'Always the break by rule')}
             ${opt('actual', st.breakMode, 'Only the actual break taken (clocked)')}
           </select>
+          <label for="sBrFrom">Break rounding starts (Monday)</label>
+          <input id="sBrFrom" name="breakRoundFrom" type="date" value="${st.breakRoundFrom ?? ''}" style="max-width:220px">
+          <p class="muted" style="margin:0">${st.breakRoundFrom ? `From ${fmtDay(new Date(st.breakRoundFrom + 'T00:00'))}: only the break taken counts. No break → nothing deducted · within 2 min of 15/30/45/60 → that figure (28–32 → 30) · otherwise up to the next 5 min (33 → 35, 38 → 40). The rule above is not used.` : 'Off: the break is deducted as chosen above. Pick a Monday to count only the break taken, rounded.'}</p>
         </div>
         <div class="section"><h3>Pay rules (roster)</h3><div class="grid">
           <div><label for="sRound">Round to the roster</label><select id="sRound" name="rounding"><option value="1">On</option><option value="0" ${st.rounding === false ? 'selected' : ''}>Off (pay actual times)</option></select></div>
@@ -1234,7 +1237,7 @@ const Forms = {
     const breakRules = fd.getAll('rh').map((h, i) => ({ h: num(h), m: num(rm[i]) }));
     const body = { company: fd.get('company'), currency: fd.get('currency'), tierHours: fd.get('tierHours'),
       breakMode: fd.get('breakMode'), breakRules, kioskIdleSec: fd.get('kioskIdleSec'), adminTimeoutMin: fd.get('adminTimeoutMin'), maxShiftHours: fd.get('maxShiftHours'),
-      rounding: fd.get('rounding') === '1', roundFrom: fd.get('roundFrom') || null, roundGraceMin: fd.get('roundGraceMin'), roundStepMin: Number(fd.get('roundStepMin')) };
+      rounding: fd.get('rounding') === '1', roundFrom: fd.get('roundFrom') || null, breakRoundFrom: fd.get('breakRoundFrom') || null, roundGraceMin: fd.get('roundGraceMin'), roundStepMin: Number(fd.get('roundStepMin')) };
     if(await RemoteStore.call('put', '/api/admin/settings', body)) Toast.show('Settings saved', { ms: 1500, action: { label: 'Undo', act: 'undo' } });
   },
   pinChange: async (fd, form) => {

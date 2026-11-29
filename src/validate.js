@@ -132,6 +132,10 @@ export function validateSettings(patch = {}){
         if(v === '' || v == null){ out[k] = null; break; }
         if(!isMonday(String(v))) fail('"Rounding starts" must be a Monday (YYYY-MM-DD)');
         out[k] = String(v); break;
+      case 'breakRoundFrom':
+        if(v === '' || v == null){ out[k] = null; break; }
+        if(!isMonday(String(v))) fail('"Break rounding starts" must be a Monday (YYYY-MM-DD)');
+        out[k] = String(v); break;
     }
   }
   return out;
