@@ -294,7 +294,7 @@ const Staff = {
         <button class="sm" data-act="staffLogout">Sign out</button></header>
       <main class="wrap staffwrap">
         <h2 class="title">${d.employee.name}</h2>
-        ${d.overdue > 0 ? html`<div class="paycard overdue"><b>Overdue: ${cur(d.overdue)}</b><br><small>Pay still owed for weeks that have finished.</small></div>` : ''}
+        ${d.overdue > 0 ? html`<div class="paycard overdue"><b>Overdue: ${cur(d.overdue)}</b></div>` : ''}
         ${d.weeks.length ? html`<label for="stWeek">Week</label>
           <select id="stWeek" data-change="staffWeek">${d.weeks.map(x => html`<option value="${x.week}" ${x.week === Staff.week ? 'selected' : ''}>${fmtWeek(x.week, true)}${x.tracked && x.ended && x.left > 0 ? ' · overdue' : ''}</option>`)}</select>` : html`<p class="muted">No shifts yet.</p>`}
         ${w ? html`
@@ -441,8 +441,8 @@ function empFields(e, p = 'e'){
     <div><label for="${p}Pin">4-digit code</label><input id="${p}Pin" name="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" value="${v(e.pin)}" required autocomplete="off"></div>
     <div><label for="${p}Pay">Pay type</label><select id="${p}Pay" name="payType" data-change="payType">
       <option value="hourly">AC Pay (first ${tier}h fixed + hourly after)</option><option value="fixed" ${e.payType === 'fixed' ? 'selected' : ''}>Cash (cash rate per hour)</option><option value="salary" ${e.payType === 'salary' ? 'selected' : ''}>Fixed salary (per week)</option></select></div>
-    <div class="pay-hourly pay-fixed"><label for="${p}R1"><span class="pay-hourly">Rate first ${tier}h, if no fixed amount</span><span class="pay-fixed">Cash rate</span> (${st.currency}/h)</label><input id="${p}R1" name="rate1" type="number" step="0.01" min="0" value="${v(e.rate1)}"></div>
-    <div class="pay-hourly"><label for="${p}AcF">Fixed AC Pay, first ${tier}h (${st.currency}/week)</label><input id="${p}AcF" name="acFixed" type="number" step="0.01" min="0" value="${v(e.acFixed)}" placeholder="blank = rate × hours"></div>
+    <div class="pay-fixed"><label for="${p}R1">Cash rate (${st.currency}/h)</label><input id="${p}R1" name="rate1" type="number" step="0.01" min="0" value="${v(e.rate1)}"></div>
+    <div class="pay-hourly"><label for="${p}AcF">Fixed AC Pay, first ${tier}h (${st.currency}/week)</label><input id="${p}AcF" name="acFixed" type="number" step="0.01" min="0" value="${v(e.acFixed)}"></div>
     <div class="pay-hourly"><label for="${p}R2">Rate after ${tier}h (${st.currency}/h)</label><input id="${p}R2" name="rate2" type="number" step="0.01" min="0" value="${v(e.rate2)}"></div>
     <div class="pay-salary"><label for="${p}Sal">Weekly salary (${st.currency})</label><input id="${p}Sal" name="weeklySalary" type="number" step="0.01" min="0" value="${v(e.weeklySalary)}"></div>
     <div><label for="${p}Mail">Email</label><input id="${p}Mail" name="email" type="email" value="${v(e.email)}" autocomplete="off"></div>
@@ -451,7 +451,7 @@ function empFields(e, p = 'e'){
     <div><label for="${p}Start">Start date</label><input id="${p}Start" name="startDate" type="date" value="${v(e.startDate)}"></div>
   </div>
   <h3 style="margin:8px 0">Staff app login</h3>
-  <p class="muted" style="margin-top:0">With a login ID and password they can see their own shifts and payments on their phone (tap <b>My pay</b> on the clock screen).</p>
+
   <div class="grid">
     <div><label for="${p}Login">Login ID</label><input id="${p}Login" name="loginId" value="${v(e.loginId)}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. ann"></div>
     <div><label for="${p}Pw">${e.hasPassword ? 'New password' : 'Password'}</label><input id="${p}Pw" name="password" type="password" autocomplete="new-password" minlength="6"
@@ -483,7 +483,6 @@ const fixedItemsFrom = fd => {
     .filter(f => f.label || f.amount);
 };
 
-const clock12 = ts => { const d = new Date(ts); return `${d.getHours()}:${pad(d.getMinutes())}`; };
 // "9:15–17:00 LATE 8m" style summary of how a shift was paid against the roster.
 function paidTimes(sh, c){
   if(!c) return '';
@@ -617,15 +616,14 @@ const Views = {
         <option value="">Choose employee…</option>
         ${staff.map(e => html`<option value="${e.id}" ${ui.payEmp === e.id ? 'selected' : ''}>${e.name}${owed.get(e.id) > 0 ? ` · overdue ${money(owed.get(e.id))}` : ''}</option>`)}
       </select></div>`;
-    if(!emp) return html`${picker}<p class="muted">Choose an employee to see their pay.</p>`;
+    if(!emp) return picker;
     const h = Pay.payHistory(s, s.payments, emp.id, now);
     return html`${picker}
       <div class="paysum ${h.overdue > 0 ? 'late' : 'ok'}">${h.overdue > 0 ? html`Overdue <b>${money(h.overdue)}</b>` : html`Nothing overdue`}</div>
       <div class="pweeks">${h.weeks.length ? h.weeks.map(w => html`<div class="pweek">
           <div class="pwhead"><b>${fmtWeek(w.week)}</b><span>${w.row ? html`${fmtHM(w.row.paid)} h · <b>${money(w.row.net)}</b>` : ''}</span></div>
           <div class="pchips">${payChip(w, 'bank')}${payChip(w, 'cash')}</div></div>`)
-        : html`<p class="muted">No pay yet.</p>`}</div>
-      <p class="muted"><small>Tap AC Pay (bank) or C Pay (cash) to switch between paid and unpaid.</small></p>`;
+        : html`<p class="muted">No pay yet.</p>`}</div>`;
   },
 
   // Adjustment: pick one employee, then fix their 7 days for the week.
@@ -636,7 +634,7 @@ const Views = {
         ${[...s.employees].sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name))
           .map(e => html`<option value="${e.id}" ${ui.shiftFilter === e.id ? 'selected' : ''}>${e.name}${e.active === false ? ' (inactive)' : ''}</option>`)}
       </select></div>`;
-    if(!emp) return html`${picker}<p class="muted">Choose an employee to see and fix their 7 days.</p>`;
+    if(!emp) return picker;
     const a = +ui.weekStart, b = +addDays(ui.weekStart, 7);
     const list = s.shifts.filter(x => x.empId === emp.id && x.in >= a && x.in < b).sort((x, y) => x.in - y.in);
     const calcs = Pay.calcAll(s, now, { from: a, to: b });
@@ -722,20 +720,16 @@ const Views = {
           </select>
           <label for="sBrFrom">Break rounding starts (Monday)</label>
           <input id="sBrFrom" name="breakRoundFrom" type="date" value="${st.breakRoundFrom ?? ''}" style="max-width:220px">
-          <p class="muted" style="margin:0">${st.breakRoundFrom ? `From ${fmtDay(new Date(st.breakRoundFrom + 'T00:00'))}: only the break taken counts. No break → nothing deducted · within 2 min of 15/30/45/60 → that figure (28–32 → 30) · otherwise up to the next 5 min (33 → 35, 38 → 40). The rule above is not used.` : 'Off: the break is deducted as chosen above. Pick a Monday to count only the break taken, rounded.'}</p>
         </div>
         <div class="section"><h3>Pay rules (roster)</h3><div class="grid">
           <div><label for="sRound">Round to the roster</label><select id="sRound" name="rounding"><option value="1">On</option><option value="0" ${st.rounding === false ? 'selected' : ''}>Off (pay actual times)</option></select></div>
           <div><label for="sFrom">Rounding starts (Monday)</label><input id="sFrom" name="roundFrom" type="date" value="${st.roundFrom ?? ''}" placeholder="${ymd(addDays(startOfWeek(new Date()), 7))}"></div>
           <div><label for="sGrace">Grace (minutes either side)</label><input id="sGrace" name="roundGraceMin" type="number" min="0" max="30" step="1" value="${st.roundGraceMin}"></div>
           <div><label for="sStep">Round late/early in steps of</label><select id="sStep" name="roundStepMin">${[1, 5, 10, 15, 30].map(n => html`<option value="${n}" ${st.roundStepMin === n ? 'selected' : ''}>${n} min</option>`)}</select></div>
-        </div>
-        <p class="muted" style="margin:0">${st.roundFrom ? `In effect from ${fmtDay(new Date(st.roundFrom + 'T00:00'))}. Example for a 9:00 start: 9:05 → paid from 9:00 · 9:08 → paid from ${clock12(Pay.paidSpan({ in: new Date(2000, 0, 3, 9, 8).getTime(), out: new Date(2000, 0, 3, 17).getTime(), breaks: [] }, { first: true, last: false, S: new Date(2000, 0, 3, 9).getTime(), E: 0 }, st).paidIn)}` : 'Not in effect yet: pick the Monday it should start from. Earlier weeks are never re-priced.'}</p></div>
+        </div></div>
         <div class="section"><h3>Payments</h3><div class="grid">
           <div><label for="sPayFrom">Overdue counted from (Monday)</label><input id="sPayFrom" name="payTrackFrom" type="date" value="${st.payTrackFrom ?? ''}"></div>
-        </div>
-        <p class="muted" style="margin:0">AC Pay (bank) = pay for the first ${num(st.tierHours)}h + allowances − deductions · C Pay (cash) = pay after ${num(st.tierHours)}h. Fixed-rate staff: all C Pay.
-          ${st.payTrackFrom ? '' : ' Empty: unpaid weeks count as overdue from the first week a payment was recorded.'}</p></div>
+        </div></div>
         <div class="section"><h3>Kiosk & safety</h3><div class="grid">
           <div><label for="sIdle">Kiosk auto-cancel (seconds)</label><input id="sIdle" name="kioskIdleSec" type="number" min="5" step="1" value="${st.kioskIdleSec}"></div>
           <div><label for="sAdm">Admin auto-lock (minutes)</label><input id="sAdm" name="adminTimeoutMin" type="number" min="1" step="1" value="${st.adminTimeoutMin}"></div>

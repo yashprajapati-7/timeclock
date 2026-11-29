@@ -48,7 +48,7 @@ test('dashboard has no hours charts; Adjustment tab is one employee × 7 days, n
   for(const s of ['Paid hours by day', 'Paid hours by employee', 'function barChart', 'function timeline']) assert.ok(!js.includes(s), `removed: ${s}`);
   has("['shifts','Adjustment']");
   has('data-act="addShiftDay"');
-  has('Choose an employee to see and fix their 7 days.');
+  has('Choose employee…');
 });
 
 test('payments: employee dropdown, AC Pay / C Pay with Paid · Unpaid, overdue; staff app', () => {
