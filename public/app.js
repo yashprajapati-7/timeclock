@@ -775,8 +775,10 @@ const Dialogs = {
       <div id="rosterEntries">${Views.rosterEntries()}</div>
       <div class="row">${['OFF', 'DELIVERY', 'BAKE', 'BAKERY YC'].map(t => html`<button type="button" class="sm" data-act="rosterPreset" data-k="${t}">${t}</button>`)}</div>
       <form data-submit="rosterAdd">
-        <div class="grid">
+        <div class="grid one">
           <div><label for="rType">Shift</label><select id="rType" name="type"><option value="CAFE">Cafe</option><option value="BAKERY">Bakery</option><option value="TRAINING">Training</option></select></div>
+        </div>
+        <div class="grid pair">
           ${timeWithAmPm('rStart', 'start', 'Start', '9.30', 'AM')}
           ${timeWithAmPm('rEnd', 'end', 'Finish', '5', 'PM')}
         </div>
