@@ -230,8 +230,9 @@ html{-webkit-text-size-adjust:100%}
   .clockcard{min-height:auto}
   .wrap{padding:16px}
   .bar{padding:12px 16px}
-  .grid.two{grid-template-columns:1fr}
 }
+/* Clock in / Clock out stay side by side except on a narrow phone held upright. */
+@media (max-width:520px){ .grid.two{grid-template-columns:1fr} }
 
 /* Phones */
 @media (max-width:700px){
