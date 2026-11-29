@@ -151,12 +151,14 @@ export function week(data, ws, now = Date.now()){
     // Salaried staff get their fixed weekly amount (from their start date on); hours are tracked but not priced.
     const salaried = e.payType === 'salary';
     const salary = salaried ? (!e.startDate || e.startDate <= ymd(addDays(ws, 6)) ? num(e.weeklySalary) : 0) : null;
-    const p1 = salaried ? 0 : h1 * r1, p2 = salaried ? 0 : h2 * r2, gross = salaried ? salary : p1 + p2;
+    // Fixed AC Pay: hourly staff paid a set weekly amount for the first tier hours (every week they work), Rate 2 after.
+    const acFixed = e.payType === 'hourly' && e.acFixed != null ? num(e.acFixed) : null;
+    const p1 = salaried ? 0 : acFixed != null ? (paid > 0 ? acFixed : 0) : h1 * r1, p2 = salaried ? 0 : h2 * r2, gross = salaried ? salary : p1 + p2;
     // Recurring items apply in their weeks, but only when there is pay that week (no allowance for a week off).
     const fixed = (e.fixedItems || []).filter(f => f.from <= key && (!f.to || key <= f.to) && (paid > 0 || salary > 0));
     const sum = (type, list) => list.filter(x => x.type === type).reduce((acc, x) => acc + num(x.amount), 0);
     const allow = sum('allowance', adj) + sum('allowance', fixed), deduct = sum('deduction', adj) + sum('deduction', fixed);
-    rows.push({ e, shifts, days, total, ded, paid, h1, h2, r1, r2, p1, p2, gross, salary, fixed, allow, deduct,
+    rows.push({ e, shifts, days, total, ded, paid, h1, h2, r1, r2, p1, p2, acFixed, gross, salary, fixed, allow, deduct,
       net: gross + allow - deduct, open, late, lateMin });
   }
   return rows;
@@ -167,7 +169,7 @@ export const hasPay = r => r.paid > 0 || (r.salary ?? 0) > 0 || r.allow > 0 || r
 
 // ----- AC Pay (bank) and C Pay (cash) -----
 const cents = v => Math.round(v * 100) / 100;
-// AC Pay = pay for the first tierHours (or the salary) plus allowances − deductions; C Pay = pay for the hours after.
+// AC Pay = pay for the first tierHours (or the fixed AC amount, or the salary) plus allowances − deductions; C Pay = pay for the hours after.
 // Fixed-rate staff are paid all in cash.
 export function split(r){
   if(r.e.payType === 'fixed') return { ac: 0, c: cents(Math.max(0, r.net)) };

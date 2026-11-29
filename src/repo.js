@@ -44,26 +44,27 @@ const toEmp = r => r && {
   role: r.role ?? '', payType: r.pay_type ?? 'hourly', weeklySalary: r.weekly_salary ?? null,
   email: r.email ?? '', phone: r.phone ?? '', birthday: r.birthday ?? null, startDate: r.start_date ?? null,
   fixedItems: parseItems(r.fixed_items),
+  acFixed: r.ac_fixed ?? null,
   loginId: r.login_id ?? '', hasPassword: !!r.password_hash,     // the hash itself never leaves the server
 };
 const rate = v => v === '' || v == null ? null : Number(v);
 // Column values for the employee fields beyond the original six.
 const extra = e => [e.role ?? '', ['hourly', 'fixed', 'salary'].includes(e.payType) ? e.payType : 'hourly', rate(e.weeklySalary), e.email ?? '', e.phone ?? '',
-  e.birthday || null, e.startDate || null, JSON.stringify(e.fixedItems ?? [])];
+  e.birthday || null, e.startDate || null, JSON.stringify(e.fixedItems ?? []), e.payType === 'hourly' || !e.payType ? rate(e.acFixed) : null];
 
 export const listEmployees = db => db.all('SELECT * FROM employees ORDER BY created_at, rowid').map(toEmp);
 export const getEmployee = (db, id) => toEmp(db.get('SELECT * FROM employees WHERE id = ?', id));
 export const findEmployeeByPin = (db, pin) => toEmp(db.get('SELECT * FROM employees WHERE pin = ? AND active = 1', String(pin)));
 export function createEmployee(db, e, now){
   db.run(`INSERT INTO employees (id, name, pin, rate1, rate2, active, created_at,
-      role, pay_type, weekly_salary, email, phone, birthday, start_date, fixed_items, login_id, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      role, pay_type, weekly_salary, email, phone, birthday, start_date, fixed_items, ac_fixed, login_id, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [e.id, e.name, e.pin, rate(e.rate1), rate(e.rate2), e.active === false ? 0 : 1, now, ...extra(e),
       e.loginId || null, e.loginId && e.passwordHash ? e.passwordHash : null]);
 }
 // The password hash is kept unless it is passed; clearing the login ID also clears the password.
 export function updateEmployee(db, id, e){
   db.run(`UPDATE employees SET name = ?, pin = ?, rate1 = ?, rate2 = ?, active = ?,
-      role = ?, pay_type = ?, weekly_salary = ?, email = ?, phone = ?, birthday = ?, start_date = ?, fixed_items = ?,
+      role = ?, pay_type = ?, weekly_salary = ?, email = ?, phone = ?, birthday = ?, start_date = ?, fixed_items = ?, ac_fixed = ?,
       login_id = ?, password_hash = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(?, password_hash) END WHERE id = ?`,
     [e.name, e.pin, rate(e.rate1), rate(e.rate2), e.active === false ? 0 : 1, ...extra(e),
       e.loginId || null, e.loginId || null, e.passwordHash ?? null, id]);

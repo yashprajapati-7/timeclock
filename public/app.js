@@ -7,7 +7,7 @@
   - Actions / Forms / Changes / Inputs: one delegated listener per event type (data-act, data-submit, …).
 */
 import { H, MIN, DAYS, pad, num, clamp, trunc, ymd, toLocalInput, fromLocalInput, fmtTime, fmtDay, fmtStamp,
-  fmtHM, fmtMin, fmtElapsed, money as fmtMoney, startOfWeek, addDays, addDaysYmd, csvBuild, parseShortTime, rosterLabel } from '/shared/format.js';
+  fmtHM, fmtMin, fmtElapsed, money as fmtMoney, startOfWeek, addDays, addDaysYmd, fmtWeek, csvBuild, parseShortTime, rosterLabel } from '/shared/format.js';
 import * as Pay from '/shared/pay.js';
 import { api } from '/api.js';
 
@@ -247,6 +247,8 @@ const Kiosk = {
   }
 };
 
+const dayNum = ts => { const d = new Date(ts); return `${DAYS[(d.getDay() + 6) % 7]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`; };   // "Mon 23/11"
+
 // ---------- Staff app (own shifts and payments, read only) ----------
 // Opened with "My pay" on the clock screen; the address ends in #me so a phone bookmark opens it straight away.
 const Staff = {
@@ -294,7 +296,7 @@ const Staff = {
         <h2 class="title">${d.employee.name}</h2>
         ${d.overdue > 0 ? html`<div class="paycard overdue"><b>Overdue: ${cur(d.overdue)}</b><br><small>Pay still owed for weeks that have finished.</small></div>` : ''}
         ${d.weeks.length ? html`<label for="stWeek">Week</label>
-          <select id="stWeek" data-change="staffWeek">${d.weeks.map(x => html`<option value="${x.week}" ${x.week === Staff.week ? 'selected' : ''}>Week of ${fmtDay(new Date(x.week + 'T00:00'))}${x.tracked && x.ended && x.left > 0 ? ' · overdue' : ''}</option>`)}</select>` : html`<p class="muted">No shifts yet.</p>`}
+          <select id="stWeek" data-change="staffWeek">${d.weeks.map(x => html`<option value="${x.week}" ${x.week === Staff.week ? 'selected' : ''}>${fmtWeek(x.week, true)}${x.tracked && x.ended && x.left > 0 ? ' · overdue' : ''}</option>`)}</select>` : html`<p class="muted">No shifts yet.</p>`}
         ${w ? html`
           <div class="paycard">
             <p style="margin-top:0">Paid hours <b>${fmtHM(w.paidHours)}</b> · total pay <b>${cur(w.net)}</b></p>
@@ -306,7 +308,7 @@ const Staff = {
           <div class="tablewrap"><table class="stack">
             <thead><tr><th class="l">Day</th><th>Paid times</th><th>Break</th><th>Paid</th></tr></thead>
             <tbody>${w.shifts.length ? w.shifts.map(sh => html`<tr>
-              <td class="l head">${fmtDay(sh.in)}</td>
+              <td class="l head">${dayNum(sh.in)}</td>
               <td data-label="Paid times">${fmtTime(sh.paidIn)}–${sh.out ? fmtTime(sh.paidOut) : 'on shift'}</td>
               <td data-label="Break">${fmtMin(sh.ded)}</td><td data-label="Paid"><b>${fmtHM(sh.paid)}</b></td></tr>`)
               : html`<tr><td class="l" colspan="4"><span class="muted">No shifts this week.</span></td></tr>`}</tbody>
@@ -373,7 +375,7 @@ function weekNav(){
   const end = addDays(ui.weekStart, 6);
   return html`<div class="row weeknav noprint">
     <button class="sm" data-act="week" data-k="-1">◀ Prev</button>
-    <b>${fmtDay(ui.weekStart)} – ${fmtDay(end)} ${end.getFullYear()}</b>
+    <b>${fmtWeek(ui.weekStart, true)}</b>
     <button class="sm" data-act="week" data-k="1">Next ▶</button>
     <button class="sm" data-act="weekToday">This week</button>
     <input type="date" style="width:auto" value="${ymd(ui.weekStart)}" data-change="weekPick" aria-label="Jump to week">
@@ -438,8 +440,9 @@ function empFields(e, p = 'e'){
     <div><label for="${p}Name">Name</label><input id="${p}Name" name="name" value="${v(e.name)}" required autocomplete="off"></div>
     <div><label for="${p}Pin">4-digit code</label><input id="${p}Pin" name="pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" value="${v(e.pin)}" required autocomplete="off"></div>
     <div><label for="${p}Pay">Pay type</label><select id="${p}Pay" name="payType" data-change="payType">
-      <option value="hourly">Hourly (two rates)</option><option value="fixed" ${e.payType === 'fixed' ? 'selected' : ''}>Fixed rate (same for all hours)</option><option value="salary" ${e.payType === 'salary' ? 'selected' : ''}>Fixed weekly salary</option></select></div>
-    <div class="pay-hourly pay-fixed"><label for="${p}R1"><span class="pay-hourly">Rate first ${tier}h</span><span class="pay-fixed">Rate, all hours</span> (${st.currency}/h)</label><input id="${p}R1" name="rate1" type="number" step="0.01" min="0" value="${v(e.rate1)}"></div>
+      <option value="hourly">AC Pay (first ${tier}h fixed + hourly after)</option><option value="fixed" ${e.payType === 'fixed' ? 'selected' : ''}>Cash (cash rate per hour)</option><option value="salary" ${e.payType === 'salary' ? 'selected' : ''}>Fixed salary (per week)</option></select></div>
+    <div class="pay-hourly pay-fixed"><label for="${p}R1"><span class="pay-hourly">Rate first ${tier}h, if no fixed amount</span><span class="pay-fixed">Cash rate</span> (${st.currency}/h)</label><input id="${p}R1" name="rate1" type="number" step="0.01" min="0" value="${v(e.rate1)}"></div>
+    <div class="pay-hourly"><label for="${p}AcF">Fixed AC Pay, first ${tier}h (${st.currency}/week)</label><input id="${p}AcF" name="acFixed" type="number" step="0.01" min="0" value="${v(e.acFixed)}" placeholder="blank = rate × hours"></div>
     <div class="pay-hourly"><label for="${p}R2">Rate after ${tier}h (${st.currency}/h)</label><input id="${p}R2" name="rate2" type="number" step="0.01" min="0" value="${v(e.rate2)}"></div>
     <div class="pay-salary"><label for="${p}Sal">Weekly salary (${st.currency})</label><input id="${p}Sal" name="weeklySalary" type="number" step="0.01" min="0" value="${v(e.weeklySalary)}"></div>
     <div><label for="${p}Mail">Email</label><input id="${p}Mail" name="email" type="email" value="${v(e.email)}" autocomplete="off"></div>
@@ -458,7 +461,7 @@ function empFields(e, p = 'e'){
 const empBody = fd => {
   const payType = ['salary', 'fixed'].includes(fd.get('payType')) ? fd.get('payType') : 'hourly';
   return { name: String(fd.get('name')).trim(), pin: String(fd.get('pin')).trim(), payType,
-    rate1: fd.get('rate1'), rate2: payType === 'fixed' ? fd.get('rate1') : fd.get('rate2'), weeklySalary: payType === 'salary' ? fd.get('weeklySalary') : null,
+    rate1: fd.get('rate1'), rate2: payType === 'fixed' ? fd.get('rate1') : fd.get('rate2'), acFixed: payType === 'hourly' ? fd.get('acFixed') : null, weeklySalary: payType === 'salary' ? fd.get('weeklySalary') : null,
     email: String(fd.get('email') ?? '').trim(), phone: String(fd.get('phone') ?? '').trim(),
     birthday: fd.get('birthday') || null, startDate: fd.get('startDate') || null,
     loginId: String(fd.get('loginId') ?? '').trim(), password: String(fd.get('password') ?? '') };
@@ -491,17 +494,15 @@ function paidTimes(sh, c){
     ${c.earlyMin ? html`<span class="tag brk">EARLY ${c.earlyMin}m</span>` : ''}`;
 }
 
-// One part of a pay week (AC Pay = bank, C Pay = cash) with its Paid / Unpaid switch.
-function payPart(w, method){
+// One part of a pay week (AC Pay = bank, C Pay = cash) as a chip: tap to switch Paid ⇄ Unpaid.
+function payChip(w, method){
   const ac = method === 'bank', due = ac ? w.ac : w.c, given = ac ? w.acPaid : w.cPaid, left = ac ? w.acLeft : w.cLeft;
-  if(!(due > 0) && !(given > 0)) return '';
-  const state = left <= 0 ? 'paid' : given > 0 ? 'part' : 'unpaid';
-  return html`<div class="paypart">
-    <span class="pname">${ac ? 'AC Pay' : 'C Pay'}</span><b class="pamt">${money(due)}</b>
-    <span class="seg" role="group" aria-label="${ac ? 'AC Pay' : 'C Pay'} paid or unpaid">
-      <button class="${state !== 'paid' ? 'on' : ''}" data-act="payMark" data-week="${w.week}" data-method="${method}" data-k="0" aria-pressed="${state !== 'paid'}">Unpaid</button>
-      <button class="${state === 'paid' ? 'on' : ''}" data-act="payMark" data-week="${w.week}" data-method="${method}" data-k="1" aria-pressed="${state === 'paid'}">Paid</button></span>
-    ${state === 'part' ? html`<small>${money(given)} given · ${money(left)} left</small>` : ''}</div>`;
+  const name = ac ? 'AC Pay' : 'C Pay';
+  if(!(due > 0) && !(given > 0)) return html`<span class="pchip none">${name}<b>–</b></span>`;
+  const paid = left <= 0, late = !paid && w.ended && w.tracked;
+  const state = paid ? 'PAID' : given > 0 ? `${money(left)} LEFT` : late ? 'OVERDUE' : 'UNPAID';
+  return html`<button class="pchip ${paid ? 'paid' : late ? 'late' : 'open'}" data-act="payMark" data-week="${w.week}" data-method="${method}" data-k="${paid ? '0' : '1'}"
+    title="Tap to mark ${paid ? 'unpaid' : 'paid'}">${name}<b>${money(due)}</b><span>${state}</span></button>`;
 }
 
 const Views = {
@@ -574,7 +575,7 @@ const Views = {
     const th = (k, label, cls = '') => html`<th class="${cls}" aria-sort="${ui.sort.k === k ? (ui.sort.dir > 0 ? 'ascending' : 'descending') : 'none'}">
       <button class="thbtn" data-act="sort" data-k="${k}">${label}${ui.sort.k === k ? (ui.sort.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
     return html`${weekNav()}
-      <h2 class="title">Weekly hours & pay · ${fmtDay(ui.weekStart)} – ${fmtDay(end)} ${end.getFullYear()}</h2>
+      <h2 class="title">Weekly hours & pay · ${fmtWeek(ui.weekStart, true)}</h2>
       <div class="tablewrap"><table class="stack">
         <thead><tr>${th('name', 'Employee', 'l')}${ui.showDays ? DAYS.map((d, i) => html`<th>${i ? d : html`<button class="thbtn" data-act="toggleDays" title="Hide days">◂ ${d}</button>`}</th>`)
             : html`<th><button class="thbtn" data-act="toggleDays" title="Show every day">Week ▸</button></th>`}${th('total', 'Worked')}<th>Break</th>${th('paid', 'Paid hrs')}
@@ -585,7 +586,7 @@ const Views = {
           ${ui.showDays ? r.days.map((d, i) => html`<td class="d" data-label="${DAYS[i]}">${d ? fmtHM(d) : html`<span class="muted">–</span>`}</td>`)
             : html`<td class="d hide-sm" data-label="Week">${r.days.filter(Boolean).length} day${r.days.filter(Boolean).length === 1 ? '' : 's'}</td>`}
           <td data-label="Worked">${fmtHM(r.total)}</td><td data-label="Break">${fmtMin(r.ded)}</td><td data-label="Paid hrs"><b>${fmtHM(r.paid)}</b><br class="hide-sm"><small class="hide-sm">${r.paid.toFixed(2)}h</small></td>
-          <td data-label="First ${tier}h"><span>${r.h1.toFixed(2)}h × ${r.r1 ? money(r.r1) : html`<b>?</b>`}<br><small>${money(r.p1)}</small></span></td>
+          <td data-label="First ${tier}h"><span>${r.h1.toFixed(2)}h ${r.acFixed != null ? '· fixed' : html`× ${r.r1 ? money(r.r1) : html`<b>?</b>`}`}<br><small>${money(r.p1)}</small></span></td>
           <td data-label="After ${tier}h"><span>${r.h2.toFixed(2)}h × ${r.r2 ? money(r.r2) : html`<b>?</b>`}<br><small>${money(r.p2)}</small></span></td>
           <td data-label="Salary">${r.salary == null ? html`<span class="muted">–</span>` : money(r.salary)}</td><td data-label="+ Allowances">${money(r.allow)}</td><td data-label="− Deductions">${money(r.deduct)}</td><td class="net" data-label="Net pay">${money(r.net)}</td>
           <td class="toggle" data-label=""><button class="sm" data-act="toggleRow" aria-expanded="false">Details ▾</button></td>
@@ -617,25 +618,14 @@ const Views = {
         ${staff.map(e => html`<option value="${e.id}" ${ui.payEmp === e.id ? 'selected' : ''}>${e.name}${owed.get(e.id) > 0 ? ` · overdue ${money(owed.get(e.id))}` : ''}</option>`)}
       </select></div>`;
     if(!emp) return html`${picker}<p class="muted">Choose an employee to see their pay.</p>`;
-    const w = Pay.payWeek(s, s.payments, emp.id, ui.weekStart, now), h = Pay.payHistory(s, s.payments, emp.id, now);
-    const earlier = h.overdueWeeks.filter(x => x.week !== w.week);
-    return html`${picker}${weekNav()}
-      <div class="paycard">
-        <h2 class="title">${emp.name} · week of ${fmtDay(ui.weekStart)}</h2>
-        <p class="muted" style="margin-top:0">${w.row ? html`Paid hours <b>${fmtHM(w.row.paid)}</b> · net pay <b>${money(w.row.net)}</b>` : 'No hours this week.'}</p>
-        ${payPart(w, 'bank')}${payPart(w, 'cash')}
-        ${w.payments.length ? html`<details class="paylog"><summary>Payments recorded (${w.payments.length})</summary>
-          ${w.payments.map(p => html`<div class="row tight paylog-row"><span>${fmtDay(new Date(p.paidOn + 'T00:00'))} · ${p.method === 'bank' ? 'AC Pay' : 'C Pay'} · <b>${money(p.amount)}</b>${p.note ? html` · <small>${p.note}</small>` : ''}</span>
-            <button class="sm" data-act="payDel" data-id="${p.id}" aria-label="Remove payment">✕</button></div>`)}</details>` : ''}
-        <div class="row" style="margin-top:12px"><button class="sm" data-act="payRecord" data-id="${emp.id}">+ Part payment</button></div>
-      </div>
-      <div class="paycard ${h.overdue > 0 ? 'overdue' : ''}">
-        <h3>Overdue ${h.overdue > 0 ? html`· <b>${money(h.overdue)}</b>` : ''}</h3>
-        ${earlier.length ? earlier.map(x => html`<div class="owed">
-            <a href="#" class="lnk" data-act="payWeekGo" data-week="${x.week}">Week of ${fmtDay(new Date(x.week + 'T00:00'))}</a> · <b>${money(x.left)}</b>
-            ${payPart(x, 'bank')}${payPart(x, 'cash')}</div>`)
-          : html`<p class="muted" style="margin:0">${w.ended && w.left > 0 ? 'Only this week is still to pay.' : 'Nothing overdue.'}</p>`}
-      </div>`;
+    const h = Pay.payHistory(s, s.payments, emp.id, now);
+    return html`${picker}
+      <div class="paysum ${h.overdue > 0 ? 'late' : 'ok'}">${h.overdue > 0 ? html`Overdue <b>${money(h.overdue)}</b>` : html`Nothing overdue`}</div>
+      <div class="pweeks">${h.weeks.length ? h.weeks.map(w => html`<div class="pweek">
+          <div class="pwhead"><b>${fmtWeek(w.week)}</b><span>${w.row ? html`${fmtHM(w.row.paid)} h · <b>${money(w.row.net)}</b>` : ''}</span></div>
+          <div class="pchips">${payChip(w, 'bank')}${payChip(w, 'cash')}</div></div>`)
+        : html`<p class="muted">No pay yet.</p>`}</div>
+      <p class="muted"><small>Tap AC Pay (bank) or C Pay (cash) to switch between paid and unpaid.</small></p>`;
   },
 
   // Adjustment: pick one employee, then fix their 7 days for the week.
@@ -686,8 +676,9 @@ const Views = {
       .sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name));
     if(!list.length) return html`<tr><td class="l" colspan="3"><span class="muted">${q ? 'No matches.' : 'No employees yet.'}</span></td></tr>`;
     const pay = e => e.payType === 'salary'
-      ? (e.weeklySalary == null ? html`<b>not set</b>` : html`${money(num(e.weeklySalary))}<small>/wk</small>`)
-      : e.payType === 'fixed' ? html`${rateCell(e.rate1)} <small>all hours</small>` : html`${rateCell(e.rate1)} / ${rateCell(e.rate2)}`;
+      ? (e.weeklySalary == null ? html`<b>not set</b>` : html`Salary ${money(num(e.weeklySalary))}<small>/wk</small>`)
+      : e.payType === 'fixed' ? html`Cash ${rateCell(e.rate1)}<small>/h</small>`
+      : e.acFixed != null ? html`AC ${money(num(e.acFixed))} + ${rateCell(e.rate2)}<small>/h</small>` : html`AC ${rateCell(e.rate1)} / ${rateCell(e.rate2)}`;
     return html`${list.map(e => html`<tr class="click" data-act="editEmp" data-id="${e.id}" tabindex="0" title="Open ${e.name}">
       <td class="l"><b>${e.name}</b>
         ${soon.get(e.id + 'birthday') ? html` <span class="tag ok" title="Birthday soon">🎂</span>` : ''}
@@ -792,7 +783,7 @@ const Dialogs = {
     const e = empById(empId); if(!e) return;
     const list = db().adj[`${ymd(ui.weekStart)}|${empId}`] || [];
     Modal.open(html`<h2 id="modalTitle">Allowances & deductions</h2>
-      <p style="margin-top:0"><b>${e.name}</b> · week of ${fmtDay(ui.weekStart)}</p>
+      <p style="margin-top:0"><b>${e.name}</b> · week ${fmtWeek(ui.weekStart)}</p>
       <div class="tablewrap"><table>
         <thead><tr><th class="l">Type</th><th class="l">Description</th><th>Amount</th><th></th></tr></thead>
         <tbody>${list.length ? list.map(x => html`<tr><td class="l">${x.type === 'allowance' ? '+ Allowance' : '− Deduction'}</td><td class="l">${x.label}</td><td>${money(num(x.amount))}</td>
@@ -818,22 +809,6 @@ const Dialogs = {
       <p style="margin-top:0">Copies their shifts from this week onto the week of ${fmtDay(addDays(ui.weekStart, 7))}.</p>
       <div class="checklist">${staff.map(e => html`<label class="check"><input type="checkbox" name="emp" value="${e.id}"> ${e.name}</label>`)}</div>
       <div class="row"><button class="inv" type="submit">Copy</button><button type="button" data-act="modalCancel">Cancel</button></div></form>`);
-  },
-  payRecord(empId){
-    const s = db(), e = empById(empId); if(!e) return;
-    const r = Pay.week(s, ui.weekStart).find(x => x.e.id === empId);
-    const given = (s.payments || []).filter(p => p.week === ymd(ui.weekStart) && p.empId === empId).reduce((a, p) => a + p.amount, 0);
-    const left = Math.max(0, Math.round(((r?.net ?? 0) - given) * 100) / 100), fixed = e.payType === 'fixed';
-    Modal.open(html`<form data-submit="payAdd" data-id="${empId}"><h2 id="modalTitle">Part payment</h2>
-      <p style="margin-top:0"><b>${e.name}</b> · pay for week of ${fmtDay(ui.weekStart)} · still to pay <b>${money(left)}</b></p>
-      <div class="grid">
-        <div><label for="pAmt">Amount</label><input id="pAmt" name="amount" type="number" step="0.01" min="0.01" value="${left ? left.toFixed(2) : ''}" required autofocus></div>
-        <div><label for="pMethod">Paid by</label><select id="pMethod" name="method">${fixed ? html`<option value="cash">C Pay · cash (fixed rate)</option>`
-          : html`<option value="bank">AC Pay · bank</option><option value="cash">C Pay · cash</option>`}</select></div>
-        <div><label for="pDate">Date given</label><input id="pDate" name="paidOn" type="date" value="${ymd(new Date())}" required></div>
-        <div><label for="pNote">Note</label><input id="pNote" name="note" maxlength="200" placeholder="optional"></div>
-      </div>
-      <div class="row"><button class="inv" type="submit">Save</button><button type="button" data-act="modalCancel">Cancel</button></div></form>`);
   },
   shift(id, day){
     const s = db();
@@ -980,15 +955,10 @@ const Actions = {
   delAdj: async d => {
     if(await RemoteStore.call('del', `/api/admin/adjustments/${d.id}`)) Dialogs.adjust(d.emp);
   },
-  payRecord: d => Dialogs.payRecord(d.id),
   payMark: async d => {
     const paid = d.k === '1', name = d.method === 'bank' ? 'AC Pay' : 'C Pay';
     const r = await RemoteStore.call('post', '/api/admin/payments/mark', { empId: ui.payEmp, week: d.week, method: d.method, paid });
     if(r?.changed) undoToast(`${name} ${paid ? 'paid' : 'set unpaid'}`);
-  },
-  payWeekGo: (d, el, ev) => { ev.preventDefault(); ui.weekStart = new Date(d.week + 'T00:00'); Admin.render(); },
-  payDel: async d => {
-    if(await Modal.confirm('Remove this payment from the record?', { title: 'Remove payment', ok: 'Remove' })) await RemoteStore.call('del', `/api/admin/payments/${d.id}`);
   },
   payslip: d => downloadFile(`/api/admin/export/payslips.pdf?${weekParam()}&emp=${encodeURIComponent(d.id)}`),
   payslipsAll: () => downloadFile(`/api/admin/export/payslips.pdf?${weekParam()}&emp=all`),
@@ -1135,13 +1105,6 @@ const Forms = {
     if(!empIds.length) return Toast.show('Tick at least one employee', {ms:2000});
     const r = await RemoteStore.call('post', '/api/admin/roster/copy-week', { week: form.dataset.week, empIds });
     if(r){ Modal.close(true); undoToast(`${empIds.length} employee${empIds.length === 1 ? '' : 's'} copied to next week`); }
-  },
-  payAdd: async (fd, form) => {
-    const amount = num(fd.get('amount'));
-    if(amount <= 0) return Toast.show('Enter an amount', {ms:1800});
-    const body = { week: ymd(ui.weekStart), empId: form.dataset.id, method: fd.get('method') === 'bank' ? 'bank' : 'cash', amount,
-      paidOn: String(fd.get('paidOn')), note: String(fd.get('note') ?? '').trim() };
-    if(await RemoteStore.call('post', '/api/admin/payments', body)){ Modal.close(false); Toast.show('Payment recorded', {ms:1800}); }
   },
   shiftSave: async (fd, form) => {
     const id = form.dataset.id || null, empId = fd.get('empId');

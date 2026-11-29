@@ -23,6 +23,12 @@ export const money = (n, currency = '$') => (n < 0 ? '-' : '') + currency + Math
 export const dayIndex = ts => (new Date(ts).getDay() + 6) % 7;
 export function startOfWeek(d){ d = new Date(d); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - dayIndex(d)); return d; }
 export function addDays(d, n){ d = new Date(d); d.setDate(d.getDate() + n); return d; }
+// A pay week in numbers: "23/11 – 29/11" (with the year on the end when asked). Takes a Date, timestamp or "YYYY-MM-DD".
+export function fmtWeek(ws, year = false){
+  const a = typeof ws === 'string' ? new Date(ws + 'T00:00') : new Date(ws), b = addDays(a, 6);
+  const dm = d => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+  return `${dm(a)} – ${dm(b)}${year ? '/' + b.getFullYear() : ''}`;
+}
 export const niceStep = x => { const p = 10 ** Math.floor(Math.log10(x)), f = x / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
 
 // ----- Local wall-clock helpers (roster times are local "HH:MM" on a local "YYYY-MM-DD") -----

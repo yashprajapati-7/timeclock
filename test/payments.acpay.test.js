@@ -138,3 +138,23 @@ test('backup keeps staff logins and passwords', async () => {
   const app2 = createApp({ db: db2, clock });
   assert.equal((await request(app2).post('/api/staff/login').send({ loginId: 'ann', password: 'secret12' })).status, 200);
 });
+
+test('fixed AC Pay: a set weekly bank amount for the first 24h (also in short weeks), Rate 2 per hour after', async () => {
+  const { a, db } = await setup();
+  const id = (await a.post('/api/admin/employees').send({ name: 'Yas', pin: '3333', rate1: 25, rate2: 30, acFixed: 650 })).body.id;
+  assert.equal(R.getEmployee(db, id).acFixed, 650);
+  const ws = new Date(WEEK + 'T00:00');
+  // 20 h (under 24): still the full fixed amount, no C Pay.
+  for(const day of [26, 27]) await a.post('/api/admin/shifts').send({ empId: id, in: d(2026, 10, day, 8), out: d(2026, 10, day, 18), breaks: [] });
+  let w = Pay.payWeek(R.loadData(db), [], id, ws, d(2026, 10, 30, 12));
+  assert.deepEqual([w.ac, w.c, w.row.net], [650, 0, 650]);
+  // 30 h: fixed 650 AC + 6 h × 30 = 180 C.
+  await a.post('/api/admin/shifts').send({ empId: id, in: d(2026, 10, 28, 8), out: d(2026, 10, 28, 18), breaks: [] });
+  w = Pay.payWeek(R.loadData(db), [], id, ws, d(2026, 10, 30, 12));
+  assert.deepEqual([w.ac, w.c, w.row.net], [650, 180, 830]);
+  // No hours that week: nothing due.
+  assert.equal(Pay.payWeek(R.loadData(db), [], id, new Date('2026-11-02T00:00'), d(2026, 11, 6, 12)).ac, 0);
+  // Not hourly: the fixed amount is dropped.
+  await a.put(`/api/admin/employees/${id}`).send({ name: 'Yas', pin: '3333', rate1: 25, rate2: 25, payType: 'fixed', acFixed: 650 });
+  assert.equal(R.getEmployee(db, id).acFixed, null);
+});

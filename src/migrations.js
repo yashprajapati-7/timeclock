@@ -69,4 +69,8 @@ export const migrations = [
     created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL, persist INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX staff_sessions_emp ON staff_sessions(emp_id);
   `,
+  // 6: hourly staff with a fixed weekly AC Pay (bank) for the first tier hours; hours after are paid by the hour.
+  `
+  ALTER TABLE employees ADD COLUMN ac_fixed REAL;
+  `,
 ];

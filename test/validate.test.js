@@ -18,7 +18,7 @@ test('employee', () => {
   bad(() => validateEmployee({ name: 'A', pin: '1234', rate1: -1 }), /rate/i);
   assert.deepEqual(validateEmployee({ name: ' Ann ', pin: '1234', rate1: '', rate2: '30', active: false }),
     { name: 'Ann', pin: '1234', rate1: null, rate2: 30, active: false, role: '', payType: 'hourly', weeklySalary: null,
-      email: '', phone: '', birthday: null, startDate: null, fixedItems: [], loginId: null });
+      email: '', phone: '', birthday: null, startDate: null, fixedItems: [], acFixed: null, loginId: null });
 });
 
 const day = (h, m = 0) => d(2026,10,27,h,m);

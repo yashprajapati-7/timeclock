@@ -63,6 +63,7 @@ export function validateEmployee(b = {}){
     role, payType, weeklySalary, email, phone,
     birthday: optDate(b.birthday, 'Birthday', { past: true }), startDate: optDate(b.startDate, 'Start date'),
     fixedItems: validateFixedItems(b.fixedItems),
+    acFixed: payType === 'hourly' ? rateOf(b.acFixed, 'Fixed AC Pay') : null,
     loginId: validateLoginId(b.loginId),
   };
 }

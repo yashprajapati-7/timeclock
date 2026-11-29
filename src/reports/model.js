@@ -21,7 +21,7 @@ export function buildWeekReport(data, ws, now = Date.now(), { empIds } = {}){
     .filter(r => !empIds || empIds.includes(r.e.id))
     .map(r => ({
       empId: r.e.id, name: r.e.name, days: r.days, total: r.total, ded: r.ded, paid: r.paid,
-      h1: r.h1, h2: r.h2, r1: r.r1, r2: r.r2, p1: r.p1, p2: r.p2, gross: r.gross, allow: r.allow, deduct: r.deduct, net: r.net, open: r.open,
+      h1: r.h1, h2: r.h2, r1: r.r1, r2: r.r2, p1: r.p1, p2: r.p2, acFixed: r.acFixed, gross: r.gross, allow: r.allow, deduct: r.deduct, net: r.net, open: r.open,
       payType: r.e.payType ?? 'hourly', salary: r.salary, fixed: r.fixed, late: r.late, lateMin: r.lateMin, email: r.e.email ?? '',
       adjustments: data.adj[`${key}|${r.e.id}`] || [],
       roster: weekDays.map(day => (data.roster || {})[`${day}|${r.e.id}`] || []),

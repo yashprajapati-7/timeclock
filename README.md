@@ -77,8 +77,13 @@ The **Adjustment** tab (formerly Shifts) shows one employee at a time: choose th
 
 The **Payments** tab shows one employee at a time (choose them from the dropdown; anyone owed money shows "overdue" there). Each pay week is split in two:
 
-- **AC Pay** (bank) = pay for the first 24 hours (Rate 1, the *tier hours* setting) or the weekly salary, plus allowances, minus deductions.
-- **C Pay** (cash) = pay for the hours after 24 (Rate 2). Fixed-rate staff are paid all in C Pay.
+Each employee is on one of three kinds of pay (Employees → Pay type):
+
+- **AC Pay**: a **fixed AC Pay amount** for the first 24 hours (paid in full every week they work, even a short week), then **Rate after 24h** per hour. Leave the fixed amount blank to pay Rate 1 per hour for the first 24 hours instead.
+- **Fixed salary**: the weekly salary (paid as AC Pay).
+- **Cash**: their cash rate × every hour (all C Pay).
+
+So a week is split into **AC Pay** (bank) = the fixed amount (or first-24h pay, or salary) plus allowances, minus deductions, and **C Pay** (cash) = pay for the hours after 24, or all of it for cash staff.
 
 Tap **Paid** or **Unpaid** next to each part. Paid records what is left of that part as one payment dated today; Unpaid removes that part's payments (both can be undone). **+ Part payment** records a smaller amount, e.g. some cash on Friday and the rest later.
 

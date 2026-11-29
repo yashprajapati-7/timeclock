@@ -212,19 +212,22 @@ h2.title{margin:0 0 12px;text-transform:uppercase}
 .paypart{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 0;border-top:2px solid var(--soft)}
 .paypart .pname{font-weight:700;text-transform:uppercase;min-width:72px}
 .paypart .pamt{min-width:90px;font-size:18px;font-variant-numeric:tabular-nums}
-.paypart small{flex-basis:100%}
-.seg{display:inline-flex;margin-left:auto}
-#app .seg button{box-shadow:none;padding:8px 14px;font-size:13px;border-width:2px;border-color:var(--ink);color:var(--ink);background:#fff;border-radius:0}
-#app .seg button:first-child{border-radius:8px 0 0 8px}
-#app .seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
-#app .seg button:active{transform:none}
-#app .seg button.on[data-k="1"]{background:#137333;border-color:#137333;color:#fff}
-#app .seg button.on[data-k="0"]{background:var(--s-late);border-color:var(--s-late);color:#fff}
-.owed{padding:10px 0;border-top:2px solid var(--soft)}
-.owed .paypart{border-top:0;padding:6px 0 0 12px}
-.paylog{margin-top:10px}
-.paylog summary{cursor:pointer;font-weight:700;font-size:13px}
-.paylog-row{justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--soft);font-size:13px}
+/* Payments: one row per week, two tap chips */
+.paysum{max-width:640px;padding:12px 16px;margin-bottom:14px;font-size:18px;border:3px solid;border-radius:10px;font-weight:700}
+.paysum.late{border-color:var(--s-late);color:var(--s-late);background:#fff0f1}
+.paysum.ok{border-color:#137333;color:#137333;background:#effaf2}
+.pweeks{display:grid;gap:10px;max-width:640px;margin-bottom:10px}
+.pweek{border:2px solid var(--ink);border-radius:10px;padding:10px 12px;background:#fff}
+.pwhead{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.pchips{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#app .pchip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;border:2px solid;border-radius:8px;box-shadow:none;text-transform:none;font-size:12px;letter-spacing:0;text-align:left;width:100%}
+#app .pchip:active{transform:scale(.98)}
+.pchip b{font-size:17px;font-variant-numeric:tabular-nums}
+.pchip span{font-size:11px;font-weight:700;letter-spacing:.05em}
+#app .pchip.paid{background:#137333;border-color:#137333;color:#fff}
+#app .pchip.late{background:var(--s-late);border-color:var(--s-late);color:#fff}
+#app .pchip.open{background:#fff;border-color:var(--ink);color:var(--ink)}
+.pchip.none{color:var(--muted);border-color:var(--soft)}
 /* Adjustment: one employee's 7 days */
 .days{display:grid;gap:10px;margin-bottom:14px;max-width:820px}
 .day{border:3px solid var(--ink);padding:10px 12px;background:var(--paper)}

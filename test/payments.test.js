@@ -78,6 +78,6 @@ test('payments survive backup → restore, and erase clears them', async () => {
 test('UI: Payments tab with its own colour, record dialog, fixed rate cash only', () => {
   const src = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8'), css = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
   assert.match(src, /\['payments',\s*'Payments'\]/);
-  for(const s of ['/api/admin/payments', 'payRecord', 'payDel', "'cash'", "'bank'"]) assert.ok(src.includes(s), s);
+  for(const s of ['/api/admin/payments', 'payMark', 'payChip', "'cash'", "'bank'"]) assert.ok(src.includes(s), s);
   assert.match(css, /#app\.admin\[data-tab="payments"\]\{--accent:var\(--c-payments\)\}/);
 });
