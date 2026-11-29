@@ -63,7 +63,22 @@ export function validateEmployee(b = {}){
     role, payType, weeklySalary, email, phone,
     birthday: optDate(b.birthday, 'Birthday', { past: true }), startDate: optDate(b.startDate, 'Start date'),
     fixedItems: validateFixedItems(b.fixedItems),
+    loginId: validateLoginId(b.loginId),
   };
+}
+
+// Staff app login: optional; letters, digits, dot, dash, underscore. Compared case-insensitively.
+export function validateLoginId(v){
+  const s = String(v ?? '').trim();
+  if(!s) return null;
+  if(!/^[A-Za-z0-9._-]{3,30}$/.test(s)) fail('Login ID must be 3–30 letters or numbers (. _ - allowed)');
+  return s;
+}
+export function validateStaffPassword(v){
+  const s = String(v ?? '');
+  if(s.length < 6) fail('Password must be at least 6 characters');
+  if(s.length > 100) fail('Password is too long');
+  return s;
 }
 
 // Roster cell: up to 4 entries; timed types need valid, different HH:MM start/end.
@@ -135,6 +150,10 @@ export function validateSettings(patch = {}){
       case 'breakRoundFrom':
         if(v === '' || v == null){ out[k] = null; break; }
         if(!isMonday(String(v))) fail('"Break rounding starts" must be a Monday (YYYY-MM-DD)');
+        out[k] = String(v); break;
+      case 'payTrackFrom':
+        if(v === '' || v == null){ out[k] = null; break; }
+        if(!isMonday(String(v))) fail('"Overdue counted from" must be a Monday (YYYY-MM-DD)');
         out[k] = String(v); break;
     }
   }

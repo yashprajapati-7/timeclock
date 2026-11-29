@@ -2,7 +2,7 @@ import { addDaysYmd } from './shared/format.js';
 // Backup format = the legacy app's "Download backup" JSON (v1, v2) and our own v3 (adds roster, richer employees, overtime approval).
 import { ValidationError } from './errors.js';
 import { DEFAULT_SETTINGS, PUBLIC_SETTINGS, getSettings, setSettings, listEmployees, listShifts, listAdjustments,
-  listAudit, listRoster, listPayments, createEmployee, saveShift, addAdjustment, addAudit, replaceRosterCell, addPayment } from './repo.js';
+  listAudit, listRoster, listPayments, passwordHashes, createEmployee, saveShift, addAdjustment, addAudit, replaceRosterCell, addPayment } from './repo.js';
 import { hashPin } from './auth/hash.js';
 import { validateSettings, validateEmployee, validateRosterEntries, validatePayment } from './validate.js';
 
@@ -15,7 +15,7 @@ export function normalizeBackup(json){
   if(!d.v || d.v < 2){ d.v = 2; d.audit = []; }     // v1 → v2: audit trail; plaintext adminPin kept for rehash
   if(d.v < 3) d.roster = {};                         // v2 → v3: roster, richer employees, overtime approval
   d.settings ||= {}; d.adj ||= {}; d.roster ||= {}; d.payments = Array.isArray(d.payments) ? d.payments : []; d.audit = Array.isArray(d.audit) ? d.audit : [];
-  const problems = [], empIds = new Set(), pins = new Set(), shiftIds = new Set();
+  const problems = [], empIds = new Set(), pins = new Set(), shiftIds = new Set(), logins = new Set();
   d.employees.forEach((e, i) => {
     if(!e || typeof e.id !== 'string' || !e.id) problems.push(`employee #${i + 1}: missing id`);
     else if(empIds.has(e.id)) problems.push(`employee #${i + 1}: duplicate id ${e.id}`);
@@ -26,6 +26,11 @@ export function normalizeBackup(json){
     if(!/^\d{4}$/.test(pin)) problems.push(`employee #${i + 1}: pin must be 4 digits`);
     else if(pins.has(pin)) problems.push(`employee #${i + 1}: pin ${pin} is used twice`);
     else pins.add(pin);
+    const login = d.employees[i]?.loginId?.toLowerCase();
+    if(login && logins.has(login)) problems.push(`employee #${i + 1}: login ID ${d.employees[i].loginId} is used twice`);
+    else if(login) logins.add(login);
+    // Only a scrypt hash is accepted as a staff password (anything else is dropped: the admin sets a new one).
+    if(d.employees[i] && !/^scrypt\$/.test(String(d.employees[i].passwordHash ?? ''))) delete d.employees[i].passwordHash;
   });
   d.shifts.forEach((s, i) => {
     if(!s || typeof s.id !== 'string') problems.push(`shift #${i + 1}: missing id`);
@@ -108,13 +113,13 @@ export async function importBackup(db, json, { now = Date.now() } = {}){
 }
 
 export function exportBackup(db){
-  const s = getSettings(db);
+  const s = getSettings(db), hashes = passwordHashes(db);
   const adj = Object.fromEntries(Object.entries(listAdjustments(db)).map(([k, list]) => [k, list.map(({ type, label, amount }) => ({ type, label, amount }))]));
   return {
     v: 3,
     settings: { ...Object.fromEntries(Object.keys(DEFAULT_SETTINGS).map(k => [k, s[k]])), adminPinHash: s.adminPinHash,
       ...(s.rosterImport ? { rosterImport: s.rosterImport } : {}) },
-    employees: listEmployees(db), shifts: listShifts(db), adj, audit: listAudit(db),
+    employees: listEmployees(db).map(({ hasPassword, ...e }) => ({ ...e, ...(hashes.has(e.id) ? { passwordHash: hashes.get(e.id) } : {}) })), shifts: listShifts(db), adj, audit: listAudit(db),
     payments: listPayments(db).map(({ id, ...p }) => p),
     roster: Object.fromEntries(Object.entries(listRoster(db)).map(([k, list]) => [k, list.map(({ type, start, end }) => ({ type, start, end }))])),
   };

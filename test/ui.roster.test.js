@@ -16,10 +16,11 @@ test('admin shell: Roster tab, colour classes, kiosk stays plain', () => {
   has('style="--tab:var(--c-${k});--tab-soft:var(--c-${k}-soft)"', 'per-tab colour');
 });
 
-test('roster page: grid, cell editor, copy/clear/pdf/import', () => {
+test('roster page: grid, cell editor, copy/clear/pdf; no old-roster import or hours PDF', () => {
   for(const s of ['class="roster-grid"', 'data-act="rosterCell"', 'data-submit="rosterAdd"', 'data-act="rosterPreset"',
-    '/api/admin/roster/copy-week', 'rosterCopyEmp', '/api/admin/export/roster-hours.pdf', '/api/admin/roster/clear-week', '/api/admin/roster/import', '/api/admin/export/roster.pdf', 'parseShortTime'])
+    '/api/admin/roster/copy-week', 'rosterCopyEmp', '/api/admin/roster/clear-week', '/api/admin/export/roster.pdf', 'parseShortTime'])
     has(s);
+  for(const s of ['Import old roster', 'Hours PDF', '/api/admin/roster/import', 'roster-hours.pdf']) assert.ok(!js.includes(s), `removed: ${s}`);
   assert.match(css, /\.roster-grid[^{]*\{[^}]*border-collapse:separate/);
   assert.match(css, /\.roster-grid [^{]*\.rname[^{]*\{[^}]*position:sticky/);
 });
@@ -34,14 +35,32 @@ test('employees: pay type, salary, contact, dates, fixed items', () => {
   has('empNew()');
 });
 
-test('report: Gross removed, salary and late shown, payslip emails', () => {
+test('report: Gross removed, salary and late shown, payslips not emailed', () => {
   assert.ok(!js.includes("th('gross'"));
   assert.ok(!js.includes('data-label="Gross"'));
   assert.doesNotMatch(js.slice(js.indexOf('const SORTS'), js.indexOf('const SORTS') + 200), /gross/);
   has('data-label="Salary"');
-  has('/api/admin/payslips/email');
-  has('/api/admin/payslips/email-status');
-  has('data-act="emailAll"');
+  has('data-act="payslip"');
+  for(const s of ['/api/admin/payslips/email', 'data-act="emailAll"', 'data-act="emailPayslip"']) assert.ok(!js.includes(s), `removed: ${s}`);
+});
+
+test('dashboard has no hours charts; Adjustment tab is one employee × 7 days, no timeline', () => {
+  for(const s of ['Paid hours by day', 'Paid hours by employee', 'function barChart', 'function timeline']) assert.ok(!js.includes(s), `removed: ${s}`);
+  has("['shifts','Adjustment']");
+  has('data-act="addShiftDay"');
+  has('Choose an employee to see and fix their 7 days.');
+});
+
+test('payments: employee dropdown, AC Pay / C Pay with Paid · Unpaid, overdue; staff app', () => {
+  has('data-change="payEmp"');
+  has("'AC Pay'"); has("'C Pay'");
+  has('data-act="payMark"');
+  has('/api/admin/payments/mark');
+  has('Pay.payHistory(');
+  has('name="payTrackFrom"');
+  has('data-act="openStaff"');
+  has('/api/staff/login'); has('/api/staff/me'); has('/api/staff/logout');
+  has('name="loginId"'); has('name="password"');
 });
 
 test('shifts, dashboard, settings, kiosk', () => {
@@ -67,4 +86,4 @@ test('roster edits are drafts until "Save roster"; late check can be started fro
   assert.doesNotMatch(js, /rosterPreset: d => saveRosterCell/);
 });
 
-test('email-all confirm counts only staff with pay', () => { has('Pay.hasPay(r)'); });
+

@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   roundGraceMin: 6,         // …within ±6 min of the rostered time
   roundStepMin: 15,         // otherwise round in 15-minute steps
   roundFrom: null,          // Monday from which rounding applies; null = not yet in effect (past weeks never re-priced)
+  payTrackFrom: null,       // Monday from which unpaid weeks count as overdue; null = first week with a payment (pay.js payTrackFrom)
 };
 // Settings that may leave the server; adminPinHash never does.
 export const PUBLIC_SETTINGS = Object.keys(DEFAULT_SETTINGS);
@@ -43,6 +44,7 @@ const toEmp = r => r && {
   role: r.role ?? '', payType: r.pay_type ?? 'hourly', weeklySalary: r.weekly_salary ?? null,
   email: r.email ?? '', phone: r.phone ?? '', birthday: r.birthday ?? null, startDate: r.start_date ?? null,
   fixedItems: parseItems(r.fixed_items),
+  loginId: r.login_id ?? '', hasPassword: !!r.password_hash,     // the hash itself never leaves the server
 };
 const rate = v => v === '' || v == null ? null : Number(v);
 // Column values for the employee fields beyond the original six.
@@ -54,14 +56,26 @@ export const getEmployee = (db, id) => toEmp(db.get('SELECT * FROM employees WHE
 export const findEmployeeByPin = (db, pin) => toEmp(db.get('SELECT * FROM employees WHERE pin = ? AND active = 1', String(pin)));
 export function createEmployee(db, e, now){
   db.run(`INSERT INTO employees (id, name, pin, rate1, rate2, active, created_at,
-      role, pay_type, weekly_salary, email, phone, birthday, start_date, fixed_items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [e.id, e.name, e.pin, rate(e.rate1), rate(e.rate2), e.active === false ? 0 : 1, now, ...extra(e)]);
+      role, pay_type, weekly_salary, email, phone, birthday, start_date, fixed_items, login_id, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [e.id, e.name, e.pin, rate(e.rate1), rate(e.rate2), e.active === false ? 0 : 1, now, ...extra(e),
+      e.loginId || null, e.loginId && e.passwordHash ? e.passwordHash : null]);
 }
+// The password hash is kept unless it is passed; clearing the login ID also clears the password.
 export function updateEmployee(db, id, e){
   db.run(`UPDATE employees SET name = ?, pin = ?, rate1 = ?, rate2 = ?, active = ?,
-      role = ?, pay_type = ?, weekly_salary = ?, email = ?, phone = ?, birthday = ?, start_date = ?, fixed_items = ? WHERE id = ?`,
-    [e.name, e.pin, rate(e.rate1), rate(e.rate2), e.active === false ? 0 : 1, ...extra(e), id]);
+      role = ?, pay_type = ?, weekly_salary = ?, email = ?, phone = ?, birthday = ?, start_date = ?, fixed_items = ?,
+      login_id = ?, password_hash = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(?, password_hash) END WHERE id = ?`,
+    [e.name, e.pin, rate(e.rate1), rate(e.rate2), e.active === false ? 0 : 1, ...extra(e),
+      e.loginId || null, e.loginId || null, e.passwordHash ?? null, id]);
 }
+export const loginTaken = (db, loginId, exceptId = '') =>
+  !!loginId && !!db.get('SELECT 1 x FROM employees WHERE login_id = ? COLLATE NOCASE AND id <> ?', [loginId, exceptId]);
+// Active employee with this staff login, including the password hash (server-side use only).
+export function findStaffLogin(db, loginId){
+  const r = db.get('SELECT * FROM employees WHERE login_id = ? COLLATE NOCASE AND active = 1', String(loginId));
+  return r ? { ...toEmp(r), passwordHash: r.password_hash } : null;
+}
+export const passwordHashes = db => new Map(db.all('SELECT id, password_hash FROM employees WHERE password_hash IS NOT NULL').map(r => [r.id, r.password_hash]));
 export const deleteEmployee = (db, id) => db.run('DELETE FROM employees WHERE id = ?', id);
 export const employeeHasShifts = (db, id) => !!db.get('SELECT 1 x FROM shifts WHERE emp_id = ? LIMIT 1', id);
 

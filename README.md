@@ -49,9 +49,7 @@ You can also download a portable JSON backup any time from Admin → Settings �
 
 ## Roster and pay rounding
 
-The **Roster** tab is the weekly staff × day grid (Cafe, Bakery, Training, Delivery, Bake, Bakery YC, Off). Tap a day to add shifts: type the time on the number pad (`9.30`, `5`, or `17:00`) and tap **AM** or **PM** next to it or use the presets, press **Done**, then **Save roster** to store the changes. You can also copy a week forward, clear a week, or download the **Roster PDF**. It is the roster to send to staff: one page in the same layout as the old GJ06 roster PDF (logo, "Roaster for;"), with no hours. **Copy employee** copies only the people you tick onto next week. **Hours PDF** is a separate admin-only download with everyone's rostered hours per day, the week total and days off.
-
-**Import old roster** copies everything from the old GJ06 roster app (or an exported JSON file). It always shows a preview first: the date range, matched staff, new staff (they get a random kiosk code, shown once), and how many already-worked shifts would be re-priced. The old app saved every day one day early (a UTC bug), so the import moves dates **+1 day** by default; you can change that in the preview. Re-running the import is safe — it remembers which old staff member is which employee and changes nothing that is already the same.
+The **Roster** tab is the weekly staff × day grid (Cafe, Bakery, Training, Delivery, Bake, Bakery YC, Off). Tap a day to add shifts: type the time on the number pad (`9.30`, `5`, or `17:00`) and tap **AM** or **PM** next to it or use the presets, press **Done**, then **Save roster** to store the changes. You can also copy a week forward, clear a week, or download the **Roster PDF**. It is the roster to send to staff: one page in the same layout as the old GJ06 roster PDF (logo, "Roaster for;"), with no hours. **Copy employee** copies only the people you tick onto next week.
 
 When **Rounding starts** (Settings → Pay rules) is set to a Monday, paid times follow the roster from that week on:
 
@@ -71,15 +69,32 @@ When **Break rounding starts** (Settings → Break rules) is set to a Monday, sh
 - Within **2 minutes** of 15, 30, 45, 60… → that figure (28–32 → 30, 43–47 → 45).
 - Otherwise → rounded **up** to the next 5 minutes (33 → 35, 38 → 40, 41 → 45).
 
+## Adjustment
+
+The **Adjustment** tab (formerly Shifts) shows one employee at a time: choose them from the dropdown and you see their 7 days for the week, each day with its rostered time, the shifts worked, break and paid hours. **+ Add** on a day starts a shift at that day's rostered times (or 9:00); **Edit** and **✕** fix or remove a shift.
+
 ## Payments
 
-The **Payments** tab is a record of the money actually given to staff for each pay week. It shows each person's net pay, cash given, bank given, how much is still to pay and a status: NOT PAID, PART PAID, PAID or OVERPAID. **+ Record** saves an amount, cash or bank, the date it was given and an optional note. You can record several payments for one week, for example some cash on Friday and the rest by bank on Monday. Fixed-rate staff are paid in cash only. Payments can be removed (with undo), are kept in backups, and an employee with payment history can only be set Inactive, not deleted.
+The **Payments** tab shows one employee at a time (choose them from the dropdown; anyone owed money shows "overdue" there). Each pay week is split in two:
+
+- **AC Pay** (bank) = pay for the first 24 hours (Rate 1, the *tier hours* setting) or the weekly salary, plus allowances, minus deductions.
+- **C Pay** (cash) = pay for the hours after 24 (Rate 2). Fixed-rate staff are paid all in C Pay.
+
+Tap **Paid** or **Unpaid** next to each part. Paid records what is left of that part as one payment dated today; Unpaid removes that part's payments (both can be undone). **+ Part payment** records a smaller amount, e.g. some cash on Friday and the rest later.
+
+**Overdue** is everything still to pay for weeks that have finished, listed by week with the same Paid / Unpaid switches. It counts from Settings → Payments → **Overdue counted from** (a Monday); left empty, it counts from the first week a payment was recorded, so older history is not shown as owed. Payments are kept in backups, and an employee with payment history can only be set Inactive, not deleted.
+
+## Staff app (My pay)
+
+Staff can see their own shifts and payments on their phone. In the employee's details set a **Login ID** and **Password** (6+ characters; leave the password blank later to keep it). The employee opens the app's address, taps **My pay** and signs in — or bookmarks the address ending in **`#me`** to go straight there. "Keep me signed in on this phone" keeps them signed in for 30 days; otherwise they are signed out after 15 idle minutes. They see each week's shifts (paid times, break, paid hours), AC Pay and C Pay with PAID / NOT PAID YET / OVERDUE, and their overdue total. It is read only. A new password, a changed login ID or setting them Inactive signs them out; 5 wrong passwords lock the sign-in for 60 seconds.
 
 ## Employees, payslips and reminders
 
 Employees can be paid **hourly** (Rate 1 for the first N hours a week, Rate 2 after), a **fixed rate** (one rate for every hour) or a **fixed weekly salary**. Each can have an email, phone, birthday, start date and **fixed weekly allowances/deductions** that apply automatically every week they are paid. The dashboard shows birthdays and work anniversaries coming up in the next 7 days.
 
-**Emailing payslips** uses [Brevo](https://www.brevo.com) (free plan ≈300 emails/day), because Railway's Hobby plan blocks normal email (SMTP):
+Payslips are no longer emailed from the app (staff see their pay in **My pay**); the Weekly Report still downloads payslip PDFs. The email set-up below is kept for reference only.
+
+**Emailing payslips** used [Brevo](https://www.brevo.com) (free plan ≈300 emails/day), because Railway's Hobby plan blocks normal email (SMTP):
 
 1. Create a free Brevo account and add your sender address under *Senders & IPs* (verify it).
 2. Create an API key (*SMTP & API → API keys*). Under *Security → Authorised IPs*, turn IP blocking **off** for this key — Railway's address changes.
@@ -101,7 +116,7 @@ Each send is written to the audit log; "Email all payslips" shows when that week
 | `BREVO_API_KEY` | – | Brevo API key for payslip emails (keep it secret; set it as a Railway variable) |
 | `MAIL_FROM` | – | Verified Brevo sender address |
 | `MAIL_FROM_NAME`, `MAIL_REPLY_TO` | – | Optional sender name and reply-to address |
-| `ROSTER_IMPORT_URL` | old roster app | Where **Import old roster** fetches from |
+| `ROSTER_IMPORT_URL` | old roster app | Old roster app address (the import button has been removed from the Roster page) |
 
 Before upgrading a live database the server saves a copy next to it (`timeclock-premigrate-v1-….db`).
 

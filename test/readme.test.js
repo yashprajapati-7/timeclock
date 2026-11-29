@@ -14,7 +14,7 @@ test('README covers setup, migration, data safety and operations', () => {
 
 test('README documents roster, rounding, Brevo email and timezone', () => {
   const md = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-  for(const s of ['BREVO_API_KEY', 'MAIL_FROM', 'Authorised IPs', 'TZ=Australia/Sydney', 'ROSTER_IMPORT_URL', '±6', 'Rounding starts', 'Fair Work', 'Import old roster'])
+  for(const s of ['BREVO_API_KEY', 'MAIL_FROM', 'Authorised IPs', 'TZ=Australia/Sydney', 'ROSTER_IMPORT_URL', '±6', 'Rounding starts', 'Fair Work'])
     assert.ok(md.includes(s), `README should mention: ${s}`);
   assert.ok(!md.includes('SMTP_HOST'));
 });

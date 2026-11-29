@@ -9,6 +9,7 @@ import { adminRoutes } from './routes/admin.js';
 import { exportRoutes } from './routes/exports.js';
 import { rosterRoutes } from './routes/roster.js';
 import { mailRoutes } from './routes/mail.js';
+import { staffRoutes } from './routes/staff.js';
 import { createUndo } from './undo.js';
 
 // Every state-changing API call must be JSON: with SameSite=Strict cookies this is the CSRF defence.
@@ -23,7 +24,7 @@ function requireJson(req, res, next){
 export function createApp({ db, clock = Date.now, trustProxy = false, mailer = null, fetch: fetchImpl = globalThis.fetch, rosterImportUrl, backupDir = path.join(ROOT, 'data', 'backups') }){
   const ctx = {
     db, clock,
-    lockouts: { admin: createLockout({ max: 5, ms: 60000, clock }), kiosk: createLockout({ max: 5, ms: 30000, clock }) },
+    lockouts: { admin: createLockout({ max: 5, ms: 60000, clock }), kiosk: createLockout({ max: 5, ms: 30000, clock }), staff: createLockout({ max: 5, ms: 60000, clock }) },
     undo: createUndo(db, clock),
     mailer, fetch: fetchImpl, rosterImportUrl, backupDir,
   };
@@ -37,9 +38,10 @@ export function createApp({ db, clock = Date.now, trustProxy = false, mailer = n
   });
   app.use('/api', requireJson);
   // Public endpoints only ever need a PIN; admin bodies (backups grow with the audit trail) are read after sign-in.
-  app.use(['/api/auth', '/api/kiosk'], express.json({ limit: '16kb' }));
+  app.use(['/api/auth', '/api/kiosk', '/api/staff'], express.json({ limit: '16kb' }));
   app.use('/api/auth', authRoutes(ctx));
   app.use('/api/kiosk', kioskRoutes(ctx));
+  app.use('/api/staff', staffRoutes(ctx));
   app.use('/api/admin', requireAdmin(ctx), express.json({ limit: '25mb' }));
   app.use('/api/admin/export', exportRoutes(ctx));
   app.use('/api/admin/roster', rosterRoutes(ctx));

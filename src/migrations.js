@@ -59,4 +59,14 @@ export const migrations = [
     note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
   CREATE INDEX payments_week_emp ON payments(week_start, emp_id);
   `,
+  // 5: staff app logins (own shifts and payments, read only). Additive only.
+  `
+  ALTER TABLE employees ADD COLUMN login_id TEXT;
+  ALTER TABLE employees ADD COLUMN password_hash TEXT;
+  CREATE UNIQUE INDEX staff_login_unique ON employees(login_id COLLATE NOCASE) WHERE login_id IS NOT NULL;
+  CREATE TABLE staff_sessions (token_hash TEXT PRIMARY KEY,
+    emp_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL, last_seen INTEGER NOT NULL, persist INTEGER NOT NULL DEFAULT 0);
+  CREATE INDEX staff_sessions_emp ON staff_sessions(emp_id);
+  `,
 ];

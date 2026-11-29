@@ -18,7 +18,7 @@ test('employee round trip, duplicate pin, find by pin', () => {
   const db = memDb();
   R.createEmployee(db, { id: 'e1', name: 'Ann', pin: '1111', rate1: 20, rate2: null, active: true }, 0);
   assert.deepEqual(R.getEmployee(db, 'e1'), { id: 'e1', name: 'Ann', pin: '1111', rate1: 20, rate2: null, active: true,
-    role: '', payType: 'hourly', weeklySalary: null, email: '', phone: '', birthday: null, startDate: null, fixedItems: [] });
+    role: '', payType: 'hourly', weeklySalary: null, email: '', phone: '', birthday: null, startDate: null, fixedItems: [], loginId: '', hasPassword: false });
   assert.throws(() => R.createEmployee(db, { id: 'e2', name: 'B', pin: '1111', active: true }, 0));
   R.updateEmployee(db, 'e1', { name: 'Ann B', pin: '1111', rate1: 21, rate2: 30, active: false });
   assert.equal(R.findEmployeeByPin(db, '1111'), undefined);
@@ -43,7 +43,7 @@ test('employee round-trips the new fields; old-style create gets defaults', () =
     weeklySalary: 800, email: 'a@b.co', phone: '0400 000 000', birthday: '1999-11-02', startDate: '2024-11-04',
     fixedItems: [{ type: 'allowance', label: 'Phone', amount: 10, from: '2026-10-26' }] };
   R.createEmployee(db, full, 0);
-  assert.deepEqual(R.getEmployee(db, 'e9'), full);
+  assert.deepEqual(R.getEmployee(db, 'e9'), { ...full, loginId: '', hasPassword: false });
   R.updateEmployee(db, 'e9', { ...full, payType: 'hourly', weeklySalary: null, fixedItems: [] });
   assert.equal(R.getEmployee(db, 'e9').payType, 'hourly');
   assert.deepEqual(R.getEmployee(db, 'e9').fixedItems, []);

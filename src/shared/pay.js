@@ -1,7 +1,7 @@
 // Pure break & pay calculation shared by the browser (/shared/pay.js) and the server.
 // `data` is always { settings, employees, shifts, adj, roster? } in the legacy shape.
 // Roster rules: raw punches are never changed; *paid* in/out times are derived from the roster at calculation time.
-import { MIN, num, ymd, addDays, dayIndex, atLocal, addDaysYmd, floorMin, ceilStep, floorStep } from './format.js';
+import { MIN, num, ymd, addDays, dayIndex, atLocal, addDaysYmd, floorMin, ceilStep, floorStep, startOfWeek } from './format.js';
 
 export const TIMED = ['CAFE', 'BAKERY', 'TRAINING'];
 export const MATCH_EARLY_MIN = 120;
@@ -164,6 +164,52 @@ export function week(data, ws, now = Date.now()){
 
 // A week row worth a payslip: hours, a salary, or an allowance/deduction.
 export const hasPay = r => r.paid > 0 || (r.salary ?? 0) > 0 || r.allow > 0 || r.deduct > 0;
+
+// ----- AC Pay (bank) and C Pay (cash) -----
+const cents = v => Math.round(v * 100) / 100;
+// AC Pay = pay for the first tierHours (or the salary) plus allowances − deductions; C Pay = pay for the hours after.
+// Fixed-rate staff are paid all in cash.
+export function split(r){
+  if(r.e.payType === 'fixed') return { ac: 0, c: cents(Math.max(0, r.net)) };
+  let ac = r.gross - r.p2 + r.allow - r.deduct, c = r.p2;
+  if(ac < 0){ c += ac; ac = 0; }
+  return { ac: cents(ac), c: cents(Math.max(0, c)) };
+}
+
+// First pay week that counts towards "overdue": the setting, else the first week with any payment, else this week.
+export function payTrackFrom(settings, payments, now = Date.now()){
+  return settings.payTrackFrom || (payments || []).map(p => p.week).sort()[0] || ymd(startOfWeek(now));
+}
+
+// One employee's pay week: AC/C due, what was given (bank → AC, cash → C) and what is left.
+export function payWeek(data, payments, empId, ws, now = Date.now()){
+  const e = data.employees.find(x => x.id === empId);
+  if(!e) return null;
+  const key = ymd(ws), own = { ...data, employees: [e], shifts: data.shifts.filter(s => s.empId === empId) };
+  const r = week(own, ws, now)[0] ?? null;
+  const mine = (payments || []).filter(p => p.empId === empId && p.week === key);
+  const given = m => cents(mine.filter(p => p.method === m).reduce((a, p) => a + p.amount, 0));
+  const { ac, c } = r ? split(r) : { ac: 0, c: 0 }, acPaid = given('bank'), cPaid = given('cash');
+  const thisWeek = ymd(startOfWeek(now)), from = payTrackFrom(data.settings, payments, now);
+  return { week: key, row: r, ac, c, acPaid, cPaid, acLeft: cents(Math.max(0, ac - acPaid)), cLeft: cents(Math.max(0, c - cPaid)),
+    left: cents(Math.max(0, ac + c - acPaid - cPaid)), payments: mine,
+    tracked: key >= from, ended: key < thisWeek, has: !!(r && hasPay(r)) || mine.length > 0 };
+}
+
+// Every tracked week (and the last `back` weeks) for one employee, newest first, plus the overdue total
+// (what is still to pay for weeks that have finished).
+export function payHistory(data, payments, empId, now = Date.now(), { back = 8 } = {}){
+  const thisWeek = ymd(startOfWeek(now)), from = payTrackFrom(data.settings, payments, now);
+  let key = [from, addDaysYmd(thisWeek, -7 * back)].sort()[0];
+  const weeks = [];
+  for(; key <= thisWeek; key = addDaysYmd(key, 7)){
+    const w = payWeek(data, payments, empId, new Date(key + 'T00:00'), now);
+    if(w?.has) weeks.push(w);
+  }
+  weeks.reverse();
+  const overdueWeeks = weeks.filter(w => w.tracked && w.ended && w.left > 0);
+  return { weeks, overdueWeeks, overdue: cents(overdueWeeks.reduce((a, w) => a + w.left, 0)) };
+}
 
 export function totals(rows){
   const keys = ['total','ded','paid','h1','h2','p1','p2','gross','allow','deduct','net'];

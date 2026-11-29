@@ -2,10 +2,13 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { HttpError, ValidationError } from '../errors.js';
 import * as R from '../repo.js';
-import { validatePin, validateEmployee, validateShift, validateSettings, validateAdjustment, validatePayment } from '../validate.js';
+import { validatePin, validateEmployee, validateShift, validateSettings, validateAdjustment, validatePayment, validateStaffPassword } from '../validate.js';
+import { hashPin } from '../auth/hash.js';
+import { destroyStaffSessionsFor } from '../auth/sessions.js';
+import { payWeek } from '../shared/pay.js';
 import { normalizeBackup, importBackup, exportBackup } from '../backup.js';
 import { ensureAdminPin } from './auth.js';
-import { clamp, fmtDay, hm, money, ymd } from '../shared/format.js';
+import { clamp, fmtDay, hm, money, ymd, startOfWeek } from '../shared/format.js';
 import { snapshotBefore } from '../snapshot.js';
 
 export function adminRoutes({ db, clock, undo, mailer, backupDir }){
@@ -31,26 +34,39 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
   });
 
   // ----- Employees -----
-  r.post('/employees', (req, res) => {
+  // Staff app login: a login ID must be free; a password is only hashed when one is typed (blank keeps the old one).
+  const staffLogin = async (body, e, id = '') => {
+    if(R.loginTaken(db, e.loginId, id)) throw new ValidationError('That login ID is already used by another employee');
+    const pw = String(body?.password ?? '');
+    if(!pw) return null;
+    if(!e.loginId) throw new ValidationError('Enter a login ID for the password');
+    return hashPin(validateStaffPassword(pw));
+  };
+
+  r.post('/employees', async (req, res) => {
     const e = validateEmployee(req.body);
     validatePin(e.pin, R.listEmployees(db));
+    const passwordHash = await staffLogin(req.body, e);
     const id = randomUUID();
     change(req, 'Add employee', touch => {
-      R.createEmployee(db, { id, ...e }, clock());
+      R.createEmployee(db, { id, ...e, passwordHash }, clock());
       touch('employees', id, { created: true });
       return e.name;
     });
     res.json({ id });
   });
 
-  r.put('/employees/:id', (req, res) => {
-    mustGet(R.getEmployee, req.params.id, 'Employee');
+  r.put('/employees/:id', async (req, res) => {
+    const before = mustGet(R.getEmployee, req.params.id, 'Employee');
     const e = validateEmployee(req.body);
     validatePin(e.pin, R.listEmployees(db), req.params.id);
+    const passwordHash = await staffLogin(req.body, e, req.params.id);
     change(req, 'Edit employee', touch => {
       touch('employees', req.params.id);
-      R.updateEmployee(db, req.params.id, e);
-      return e.name;
+      R.updateEmployee(db, req.params.id, { ...e, passwordHash });
+      // A new login ID, new password or deactivation signs the employee out of the staff app.
+      if(passwordHash || (e.loginId ?? '').toLowerCase() !== before.loginId.toLowerCase() || !e.active) destroyStaffSessionsFor(db, req.params.id);
+      return e.name + (passwordHash ? ' (staff password set)' : '');
     });
     res.json({ ok: true });
   });
@@ -163,6 +179,32 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
       return payLabel(p);
     });
     res.json({ id });
+  });
+
+  // Paid / Unpaid toggle for one part of a pay week: AC Pay (bank) or C Pay (cash).
+  // Paid records what is still left of that part as one payment dated today; Unpaid removes that part's payments.
+  r.post('/payments/mark', (req, res) => {
+    const emp = mustGet(R.getEmployee, req.body?.empId, 'Employee');
+    const method = req.body?.method, paid = req.body?.paid === true;
+    if(!['bank', 'cash'].includes(method)) throw new ValidationError('Choose AC Pay or C Pay');
+    const week = String(req.body?.week ?? '');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(week) || ymd(startOfWeek(new Date(week + 'T00:00'))) !== week) throw new ValidationError('Week must be a Monday (YYYY-MM-DD)');
+    const w = payWeek(R.loadData(db), R.listPayments(db), emp.id, new Date(week + 'T00:00'), clock());
+    const name = method === 'bank' ? 'AC Pay' : 'C Pay';
+    if(paid){
+      const left = method === 'bank' ? w.acLeft : w.cLeft;
+      if(!(left > 0)) return res.json({ ok: true, changed: 0 });
+      const p = validatePayment({ empId: emp.id, week, method, amount: left, paidOn: ymd(clock()), note: `${name} marked paid` }, emp);
+      change(req, `${name} paid`, touch => { const id = R.addPayment(db, p, clock()); touch('payments', id, { created: true }); return payLabel(p); });
+      return res.json({ ok: true, changed: 1 });
+    }
+    const rows = w.payments.filter(p => p.method === method);
+    if(!rows.length) return res.json({ ok: true, changed: 0 });
+    change(req, `${name} unpaid`, touch => {
+      for(const p of rows){ touch('payments', p.id); R.deletePayment(db, p.id); }
+      return `${emp.name}: ${name} for week of ${week} set unpaid`;
+    });
+    res.json({ ok: true, changed: rows.length });
   });
 
   r.delete('/payments/:id', (req, res) => {
