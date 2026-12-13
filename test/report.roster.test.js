@@ -25,11 +25,11 @@ test('model exposes salary, fixed items, late counts and paid in/out', () => {
   const sal = rep.rows.find(r => r.empId === 'sal'), bob = rep.rows.find(r => r.empId === 'bob');
   assert.deepEqual([sal.payType, sal.salary, sal.net, sal.fixed.length], ['salary', 800, 810, 1]);
   assert.equal(bob.salary, null);
-  assert.deepEqual([bob.late, bob.lateMin], [1, 8]);
+  assert.deepEqual([bob.late, bob.lateMin], [0, 0]);
   const s = bob.shifts[0];
-  assert.equal(s.calc.paidIn, d(2026, 10, 27, 9, 15));
-  assert.equal(s.calc.paidOut, d(2026, 10, 27, 17, 15));
-  assert.equal(s.calc.overMin, 20);
+  assert.equal(s.calc.paidIn, d(2026, 10, 27, 9, 10));    // 9:08 → nearest 5 min
+  assert.equal(s.calc.paidOut, d(2026, 10, 27, 17, 20));
+  assert.equal(s.calc.overMin, 0);
   assert.equal(s.rosterLabel, 'CAFE 09:00–17:00');
 });
 
@@ -46,7 +46,7 @@ test('Excel: Salary replaces Gross; shifts show paid times; fixed items listed',
   const shifts = wb.getWorksheet('Shifts');
   const head = shifts.getRow(1).values.slice(1);
   assert.ok(head.includes('Paid in') && head.includes('Paid out') && head.includes('Late min') && head.includes('Overtime min'));
-  assert.equal(shifts.getRow(2).getCell(head.indexOf('Paid in') + 1).value, '09:15');
+  assert.equal(shifts.getRow(2).getCell(head.indexOf('Paid in') + 1).value, '09:10');
   const adj = [];
   wb.getWorksheet('Adjustments').eachRow(r => adj.push(r.values.slice(1)));
   assert.ok(adj.some(r => r[0] === 'Sal' && r[1] === 'allowance (fixed)' && r[2] === 'Phone' && r[3] === 10));
@@ -63,7 +63,8 @@ test('PDF lines: payroll has Salary not Gross; payslip keeps Gross pay and shows
   assert.ok(salSlip.some(k => k === '+ Phone (fixed)'));
   assert.ok(!salSlip.some(k => /First 24h/.test(k)));
   assert.ok(payslipSummary(bob, rep).some(([k]) => /First 24h/.test(k)));
-  assert.match(timesheetRow(bob.shifts[0]).join(' | '), /09:15–17:15 LATE OT 20m/);
+  assert.match(timesheetRow(bob.shifts[0]).join(' | '), /09:10–17:20/);
+  assert.doesNotMatch(timesheetRow(bob.shifts[0]).join(' | '), /LATE|OT|EARLY/);
   assert.equal((await payrollPdf(rep)).subarray(0, 5).toString(), '%PDF-');
   assert.equal((await payslipsPdf(rep)).subarray(0, 5).toString(), '%PDF-');
 });
@@ -149,7 +150,7 @@ test('payslip timesheet lists all 7 days: worked, OFF, rostered but absent, noth
   assert.equal(rows[0][1], '—');
   assert.equal(rows[1][1], '9A–5P');
   assert.equal(rows[1][2], '09:08');
-  assert.match(rows[1][4], /LATE/);
+  assert.equal(rows[1][4], '09:10–17:00');
   assert.equal(rows[2][1], 'OFF');
   assert.equal(rows[2][2], 'OFF');
   assert.equal(rows[3][2], 'ABSENT');

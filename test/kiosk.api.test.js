@@ -79,14 +79,14 @@ test('kiosk shows only today\'s roster for that employee and prices punches with
   assert.deepEqual(who.roster, [{ type: 'CAFE', start: '09:00', end: '17:00' }]);
   assert.ok(!JSON.stringify(who).includes('BAKERY'));
   const inRes = (await request(app).post('/api/kiosk/punch').send({ pin: '2222', type: 'in' })).body;
-  assert.equal(inRes.calc.paidIn, dd(2026, 10, 30, 9, 15));
-  assert.equal(inRes.calc.lateMin, 8);
+  assert.equal(inRes.calc.paidIn, dd(2026, 10, 30, 9, 10));   // nearest 5 min, roster not used
+  assert.equal(inRes.calc.lateMin, 0);
   clock.t = dd(2026, 10, 30, 17, 20);
   const out = (await request(app).post('/api/kiosk/punch').send({ pin: '2222', type: 'out' })).body;
-  assert.equal(out.calc.paid, 7);
-  assert.equal(out.calc.paidOut, dd(2026, 10, 30, 17, 15));
+  assert.equal(out.calc.paidOut, dd(2026, 10, 30, 17, 20));
+  assert.equal(out.calc.paid, 7 + 10 / 60);                    // 9:10–17:20 less the 60-min rule
   const after = (await request(app).post('/api/kiosk/identify').send({ pin: '2222' })).body;
-  assert.equal(after.todayPaid, 7);
-  assert.equal(after.weekPaid, 7);
+  assert.equal(after.todayPaid, 7 + 10 / 60);
+  assert.equal(after.weekPaid, 7 + 10 / 60);
   void db;
 });

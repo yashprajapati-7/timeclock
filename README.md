@@ -51,23 +51,22 @@ You can also download a portable JSON backup any time from Admin → Settings �
 
 The **Roster** tab is the weekly staff × day grid (Cafe, Bakery, Training, Delivery, Bake, Bakery YC, Off). Tap a day to add shifts: type the time on the number pad (`9.30`, `5`, or `17:00`) and tap **AM** or **PM** next to it or use the presets, press **Done**, then **Save roster** to store the changes. You can also copy a week forward, clear a week, or download the **Roster PDF**. It is the roster to send to staff: one page in the same layout as the old GJ06 roster PDF (logo, "Roaster for;"), with no hours. **Copy employee** copies only the people you tick onto next week.
 
-When **Rounding starts** (Settings → Pay rules) is set to a Monday, paid times follow the roster from that week on:
+Pay does **not** use the roster. When **Rounding starts** (Settings → Pay rules) is set to a Monday, shifts from that week on are paid from the actual clock times, each rounded to the **nearest 5 minutes**:
 
-- Clock-in or clock-out within **±6 minutes** of the rostered time → paid from/to the rostered time.
-- Late start → rounded **up** to the next quarter hour (9:08 → 9:15). Tagged **LATE**.
-- Early start → paid from the rostered start (while still clocked in before the start, nothing is earned yet).
-- A shift that finishes at or before the rostered start → not matched to the roster; paid actual time.
-- Leaving early → rounded **down** to the quarter hour. Tagged **EARLY**.
-- Staying past the rostered finish → overtime is paid (rounded down to the quarter hour) and tagged **OT** on the Shifts page and payslip.
-- No roster that day → actual times.
+- Clock-in 9:02 → 9:00, 9:03 → 9:05, 9:07 → 9:05, 9:08 → 9:10.
+- Clock-out 17:22 → 17:20, 17:23 → 17:25.
+- Before that Monday, or with rounding Off → exact clock times.
 
-Raw clock times are never changed: the Shifts page always shows actual and paid times side by side, and earlier weeks are never re-priced. **Note:** most of these rules favour the employer. Check them against your award / Fair Work obligations before relying on them; you can switch rounding off at any time.
+The roster is still used for planning, the Roster PDF and the kiosk's "Rostered today", but changing it never changes pay. Raw clock times are never changed: the Shifts page shows actual and paid times side by side. **Note:** check rounding against your award / Fair Work obligations before relying on it; you can switch it off at any time.
 
-When **Break rounding starts** (Settings → Break rules) is set to a Monday, shifts from that day on deduct only the break actually taken, rounded:
+When **Break rounding starts** (Settings → Break rules) is set to a Monday, shifts from that day on deduct only the break actually taken, rounded to the **nearest 5 minutes**:
 
 - No break taken → nothing deducted (the break rule is not used).
-- Within **2 minutes** of 15, 30, 45, 60… → that figure (28–32 → 30, 43–47 → 45).
-- Otherwise → rounded **up** to the next 5 minutes (33 → 35, 38 → 40, 41 → 45).
+- 32 → 30, 33 → 35, 37 → 35, 38 → 40.
+
+## Deleting an employee
+
+Employees → open the person → **Delete**. This works even when they have shifts or payments: everything that belongs to them (shifts, breaks, payments, adjustments, roster) is removed with them, so their hours drop out of every report. If they have history you must type `DELETE` to confirm. **Undo** straight afterwards brings it all back. To keep their history instead, set them **Inactive**.
 
 ## Adjustment
 

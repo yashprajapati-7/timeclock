@@ -71,17 +71,22 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
     res.json({ ok: true });
   });
 
+  // Deletes the employee with everything that belongs to them (shifts, breaks, payments, adjustments, roster).
+  // Every row is snapshotted first, so Undo brings it all back.
   r.delete('/employees/:id', (req, res) => {
     const e = mustGet(R.getEmployee, req.params.id, 'Employee');
-    if(R.employeeHasShifts(db, e.id)) throw new HttpError(409, 'This employee has shift history; set them Inactive instead');
-    if(R.employeeHasPayments(db, e.id)) throw new HttpError(409, 'This employee has payment history; set them Inactive instead');
     change(req, 'Delete employee', touch => {
       for(const a of db.all('SELECT id FROM adjustments WHERE emp_id = ?', e.id)) touch('adjustments', a.id);
-      for(const r of db.all('SELECT id FROM roster WHERE emp_id = ?', e.id)) touch('roster', r.id);
+      for(const x of db.all('SELECT id FROM roster WHERE emp_id = ?', e.id)) touch('roster', x.id);
+      for(const p of db.all('SELECT id FROM payments WHERE emp_id = ?', e.id)) touch('payments', p.id);
+      for(const sh of db.all('SELECT id FROM shifts WHERE emp_id = ?', e.id)) touch('shifts', sh.id);
       touch('employees', e.id);
+      db.run('DELETE FROM payments WHERE emp_id = ?', e.id);
+      db.run('DELETE FROM shifts WHERE emp_id = ?', e.id);   // breaks go with them (ON DELETE CASCADE)
       R.deleteEmployee(db, e.id);
       return e.name;
     });
+    destroyStaffSessionsFor(db, e.id);
     res.json({ ok: true });
   });
 

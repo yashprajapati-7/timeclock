@@ -16,7 +16,8 @@ export function buildWeekReport(data, ws, now = Date.now(), { empIds } = {}){
   const calcs = calcAll(data, now, { from: +ws, to: +addDays(ws, 7) });
   const label = e => e ? (e.start ? `${e.type} ${e.start}–${e.end}` : e.type) : '';
   const shiftRow = s => { const calc = calcs.get(s.id);
-    return { id: s.id, empId: s.empId, date: ymd(s.in), in: s.in, out: s.out, breaks: s.breaks, otApproved: !!s.otApproved, calc, rosterLabel: label(calc.roster) }; };
+    return { id: s.id, empId: s.empId, date: ymd(s.in), in: s.in, out: s.out, breaks: s.breaks, otApproved: !!s.otApproved, calc,
+      rosterLabel: ((data.roster || {})[`${ymd(s.in)}|${s.empId}`] || []).map(label).join(', ') }; };   // for information only: pay ignores the roster
   let rows = week(data, ws, now)
     .filter(r => !empIds || empIds.includes(r.e.id))
     .map(r => ({

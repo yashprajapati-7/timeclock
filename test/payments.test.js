@@ -55,10 +55,13 @@ test('record cash and bank payments, list them in /state, remove and undo', asyn
   assert.equal((await a.delete('/api/admin/payments/9999').type('json')).status, 404);
 });
 
-test('an employee with payment history cannot be deleted', async () => {
-  const { a, ann } = await setup();
+test('an employee with payment history can be deleted (payments go too) and Undo brings everything back', async () => {
+  const { a, ann, db } = await setup();
   await a.post('/api/admin/payments').send(pay(ann));
-  assert.equal((await a.delete(`/api/admin/employees/${ann}`).type('json')).status, 409);
+  assert.equal((await a.delete(`/api/admin/employees/${ann}`).type('json')).status, 200);
+  assert.equal(db.get('SELECT COUNT(*) n FROM payments').n, 0);
+  assert.equal((await a.post('/api/admin/undo').type('json')).status, 200);
+  assert.equal(db.get('SELECT COUNT(*) n FROM payments WHERE emp_id = ?', ann).n, 1);
 });
 
 test('payments survive backup → restore, and erase clears them', async () => {

@@ -79,12 +79,12 @@ test('ambiguous duplicate names are skipped', () => {
   assert.ok(!plan.cells.some(c => c.empId === 'aka' || c.empId === 'aka2'));
 });
 
-test('dry run reports past-day cells and re-priced shifts', () => {
+test('dry run reports past-day cells; roster changes re-price nothing', () => {
   const db = seed();
   R.setSettings(db, { roundFrom: '2026-10-26' });
   R.saveShift(db, { id: 's1', empId: 'aka', in: d(2026, 10, 26, 9, 8), out: d(2026, 10, 26, 17), breaks: [] });
   const plan = planImport(fixture('roster-sample'), ctxOf(db));
-  assert.equal(plan.repricedShifts, 1);
+  assert.equal(plan.repricedShifts, 0);
   assert.ok(plan.pastDayCells >= 3);
 });
 

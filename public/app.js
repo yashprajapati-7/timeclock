@@ -483,14 +483,10 @@ const fixedItemsFrom = fd => {
     .filter(f => f.label || f.amount);
 };
 
-// "9:15–17:00 LATE 8m" style summary of how a shift was paid against the roster.
+// Paid in–out times (clock times rounded to the nearest 5 min once rounding has started).
 function paidTimes(sh, c){
   if(!c) return '';
-  if(!c.roster) return html`${fmtTime(c.paidIn)}–${sh.out ? fmtTime(c.paidOut) : '…'} ${db().settings.roundFrom && ymd(sh.in) >= db().settings.roundFrom ? html`<span class="tag">UNROSTERED</span>` : ''}`;
-  return html`${fmtTime(c.paidIn)}–${sh.out ? fmtTime(c.paidOut) : '…'}
-    ${c.lateMin > num(db().settings.roundGraceMin) ? html`<span class="tag late">LATE ${c.lateMin}m</span>` : ''}
-    ${c.overMin ? html`<span class="tag brk" title="Overtime (paid)">OT ${c.overMin}m</span>` : ''}
-    ${c.earlyMin ? html`<span class="tag brk">EARLY ${c.earlyMin}m</span>` : ''}`;
+  return html`${fmtTime(c.paidIn)}–${sh.out ? fmtTime(c.paidOut) : '…'}`;
 }
 
 // One part of a pay week (AC Pay = bank, C Pay = cash) as a chip: tap to switch Paid ⇄ Unpaid.
@@ -550,7 +546,6 @@ const Views = {
         <button data-act="rosterPdf">Roster PDF</button>
         <button data-act="rosterClear">Clear week</button>
       </div>
-      ${s.settings.rounding !== false && s.settings.roundFrom ? '' : html`<div class="row"><button class="inv" data-act="rosterStartLate">Start late check</button></div>`}
       <div class="tablewrap roster-wrap"><table class="roster-grid">
         <thead><tr><th class="rname">Staff</th>${w.days.map((dd, i) => html`<th class="${dd === today ? 'today' : ''}">${DAYS[i]}<br><small>${dd.slice(8)}/${dd.slice(5, 7)}</small></th>`)}<th>Hrs</th></tr></thead>
         <tbody>${w.rows.length ? w.rows.map(r => html`<tr><td class="rname">${r.name}</td>
@@ -718,14 +713,12 @@ const Views = {
             ${opt('policy', st.breakMode, 'Always the break by rule')}
             ${opt('actual', st.breakMode, 'Only the actual break taken (clocked)')}
           </select>
-          <label for="sBrFrom">Break rounding starts (Monday)</label>
+          <label for="sBrFrom">Break rounding (nearest 5 min) starts (Monday)</label>
           <input id="sBrFrom" name="breakRoundFrom" type="date" value="${st.breakRoundFrom ?? ''}" style="max-width:220px">
         </div>
-        <div class="section"><h3>Pay rules (roster)</h3><div class="grid">
-          <div><label for="sRound">Round to the roster</label><select id="sRound" name="rounding"><option value="1">On</option><option value="0" ${st.rounding === false ? 'selected' : ''}>Off (pay actual times)</option></select></div>
+        <div class="section"><h3>Pay rules (clock times)</h3><div class="grid">
+          <div><label for="sRound">Round clock in/out to nearest 5 min</label><select id="sRound" name="rounding"><option value="1">On</option><option value="0" ${st.rounding === false ? 'selected' : ''}>Off (pay exact times)</option></select></div>
           <div><label for="sFrom">Rounding starts (Monday)</label><input id="sFrom" name="roundFrom" type="date" value="${st.roundFrom ?? ''}" placeholder="${ymd(addDays(startOfWeek(new Date()), 7))}"></div>
-          <div><label for="sGrace">Grace (minutes either side)</label><input id="sGrace" name="roundGraceMin" type="number" min="0" max="30" step="1" value="${st.roundGraceMin}"></div>
-          <div><label for="sStep">Round late/early in steps of</label><select id="sStep" name="roundStepMin">${[1, 5, 10, 15, 30].map(n => html`<option value="${n}" ${st.roundStepMin === n ? 'selected' : ''}>${n} min</option>`)}</select></div>
         </div></div>
         <div class="section"><h3>Payments</h3><div class="grid">
           <div><label for="sPayFrom">Overdue counted from (Monday)</label><input id="sPayFrom" name="payTrackFrom" type="date" value="${st.payTrackFrom ?? ''}"></div>
@@ -838,7 +831,6 @@ const Dialogs = {
   },
   emp(id){
     const e = empById(id); if(!e) return;
-    const has = db().shifts.some(s => s.empId === id);
     const paid = Pay.week(db(), startOfWeek(new Date())).find(r => r.e.id === id)?.paid ?? 0;
     Modal.open(html`<form data-submit="empSave" data-id="${id}" data-pay="${e.payType || 'hourly'}"><h2 id="modalTitle">${e.name}</h2>
       <p class="muted" style="margin-top:0">Paid this week <b>${fmtHM(paid)}</b> · <a href="#" class="lnk" data-act="empShifts" data-id="${id}">Adjustment</a></p>
@@ -848,7 +840,7 @@ const Dialogs = {
       <div id="fixedItems">${(e.fixedItems || []).map(f => fixedItemRow(f))}</div>
       <div class="row"><button type="button" class="sm" data-act="addFixedItem">+ Add fixed item</button></div>
       <div class="row"><button class="inv" type="submit">Save</button><button type="button" data-act="modalCancel">Cancel</button>
-        ${has ? '' : html`<button type="button" data-act="delEmp" data-id="${id}">Delete</button>`}</div>
+        <button type="button" data-act="delEmp" data-id="${id}">Delete</button></div>
     </form>`);
   }
 };
@@ -891,11 +883,6 @@ const Actions = {
   },
   rosterSaveAll: () => saveRoster(),
   rosterDiscard: () => { ui.rosterDraft = {}; Admin.render(); },
-  rosterStartLate: async () => {
-    const from = ymd(startOfWeek(new Date()));
-    if(!await Modal.confirm(`Start late check from ${fmtDay(new Date(from + 'T00:00'))}?`, { title: 'Start late check', ok: 'Start' })) return;
-    if(await RemoteStore.call('put', '/api/admin/settings', { rounding: true, roundFrom: from })) Toast.show('Late check is on', {ms:2000});
-  },
   rosterPdf: () => downloadFile(`/api/admin/export/roster.pdf?${weekParam()}`),
   rosterCopyEmp: () => Dialogs.rosterCopyEmp(),
   rosterCopy: async () => {
@@ -980,8 +967,11 @@ const Actions = {
   editEmp: d => Dialogs.emp(d.id),
   addEmp: () => Dialogs.empNew(),
   delEmp: async d => {
-    const name = empName(d.id);
-    if(!await Modal.confirm(`Delete ${name}?`, { title: 'Delete employee', ok: 'Delete' })) return;
+    const name = empName(d.id), s = db();
+    const nShifts = s.shifts.filter(x => x.empId === d.id).length, nPay = (s.payments || []).filter(x => x.empId === d.id).length;
+    const what = [nShifts && `${nShifts} shift(s)`, nPay && `${nPay} payment(s)`].filter(Boolean).join(' and ');
+    const msg = what ? `Delete ${name} and their ${what}? Their hours will no longer show in reports. (You can Undo straight after.)` : `Delete ${name}?`;
+    if(!await Modal.confirm(msg, { title: 'Delete employee', ok: 'Delete', typed: what ? 'DELETE' : null })) return;
     if(await RemoteStore.call('del', `/api/admin/employees/${d.id}`)) undoToast(`${name} deleted`);
   },
   suggestPin: () => {
@@ -1134,7 +1124,7 @@ const Forms = {
     const breakRules = fd.getAll('rh').map((h, i) => ({ h: num(h), m: num(rm[i]) }));
     const body = { company: fd.get('company'), currency: fd.get('currency'), tierHours: fd.get('tierHours'),
       breakMode: fd.get('breakMode'), breakRules, kioskIdleSec: fd.get('kioskIdleSec'), adminTimeoutMin: fd.get('adminTimeoutMin'), maxShiftHours: fd.get('maxShiftHours'),
-      rounding: fd.get('rounding') === '1', roundFrom: fd.get('roundFrom') || null, payTrackFrom: fd.get('payTrackFrom') || null, breakRoundFrom: fd.get('breakRoundFrom') || null, roundGraceMin: fd.get('roundGraceMin'), roundStepMin: Number(fd.get('roundStepMin')) };
+      rounding: fd.get('rounding') === '1', roundFrom: fd.get('roundFrom') || null, payTrackFrom: fd.get('payTrackFrom') || null, breakRoundFrom: fd.get('breakRoundFrom') || null };
     if(await RemoteStore.call('put', '/api/admin/settings', body)) Toast.show('Settings saved', { ms: 1500, action: { label: 'Undo', act: 'undo' } });
   },
   pinChange: async (fd, form) => {

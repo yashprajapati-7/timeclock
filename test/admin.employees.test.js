@@ -17,8 +17,13 @@ test('employee CRUD, settings, no hash leak', async () => {
   assert.match(dup.body.error, /already used/);
   assert.equal((await a.put(`/api/admin/employees/${id}`).send({ name: 'Ann B', pin: '1112', active: false })).status, 200);
   assert.equal((await a.put('/api/admin/employees/nope').send({ name: 'X', pin: '9999' })).status, 404);
-  await a.post('/api/admin/shifts').send({ empId: id, in: 1000, out: 2000, breaks: [] });
-  assert.equal((await a.delete(`/api/admin/employees/${id}`).type('json')).status, 409);
+  await a.post('/api/admin/shifts').send({ empId: id, in: 1000, out: 2000, breaks: [{ start: 1200, end: 1500 }] });
+  assert.equal((await a.delete(`/api/admin/employees/${id}`).type('json')).status, 200);   // shift history no longer blocks delete
+  assert.equal((await a.get('/api/admin/state')).body.shifts.length, 0);
+  assert.equal((await a.post('/api/admin/undo').type('json')).status, 200);
+  const back = (await a.get('/api/admin/state')).body;
+  assert.equal(back.employees[0].id, id);
+  assert.deepEqual(back.shifts.map(s => [s.empId, s.in, s.out, s.breaks.length]), [[id, 1000, 2000, 1]]);
   assert.equal((await a.put('/api/admin/settings').send({ breakMode: 'policy' })).status, 200);
   state = (await a.get('/api/admin/state')).body;
   assert.equal(state.settings.breakMode, 'policy');

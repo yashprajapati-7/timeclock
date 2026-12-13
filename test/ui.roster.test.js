@@ -65,23 +65,24 @@ test('payments: employee dropdown, AC Pay / C Pay with Paid · Unpaid, overdue; 
 
 test('shifts, dashboard, settings, kiosk', () => {
   has('data-label="Paid times"');
-  has('OT ${c.overMin}m');
+  assert.ok(!js.includes('OT ${c.overMin}m'), 'no roster-based OT tag');
   assert.ok(!js.includes('name="otApproved"'), 'no approve-overtime box');
   has('Coming up');
   has('Pay.upcoming(');
   assert.ok(!js.includes('<h3>Alerts'), 'dashboard alerts panel removed');
   has('name="roundFrom"');
-  has('name="roundGraceMin"');
+  assert.ok(!js.includes('name="roundGraceMin"'), 'no roster grace setting');
+  has('Round clock in/out to nearest 5 min');
   has('Rostered today');
 });
 
-test('roster edits are drafts until "Save roster"; late check can be started from the roster page', () => {
+test('roster edits are drafts until "Save roster"; no late check on the roster page', () => {
   has('data-act="rosterSave"');
   has('function editRosterDraft');
   has('data-act="rosterSaveAll"');
   has('data-act="rosterDiscard"');
   has('function saveRoster');
-  has('data-act="rosterStartLate"');
+  assert.ok(!js.includes('data-act="rosterStartLate"'));
   assert.ok(!js.includes('Late check is off.'), 'no instruction text');
   assert.doesNotMatch(js, /rosterPreset: d => saveRosterCell/);
 });
