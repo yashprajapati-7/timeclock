@@ -36,17 +36,15 @@ test('validation and auth on roster cells', async () => {
   assert.equal((await request(app).put('/api/admin/roster/x/2026-11-02').send({ entries: [] })).status, 401);
 });
 
-test('past-day edit reports the re-priced shift; dry run writes nothing', async () => {
+test('past-day roster edit no longer re-prices shifts (pay ignores the roster); dry run writes nothing', async () => {
   const { a, emp, state, put } = await setup();
   await a.put('/api/admin/settings').send({ roundFrom: '2026-10-26' });
   await a.post('/api/admin/shifts').send({ empId: emp, in: d(2026, 10, 29, 9, 8), out: d(2026, 10, 29, 17), breaks: [] });
   const dry = await put('2026-10-29', CAFE, { dryRun: true });
-  assert.deepEqual(dry.body, { repriced: 1, dryRun: true });
+  assert.deepEqual(dry.body, { repriced: 0, dryRun: true });
   assert.equal((await state()).roster[`2026-10-29|${emp}`], undefined);
   const real = await put('2026-10-29', CAFE);
-  assert.equal(real.body.repriced, 1);
-  const audit = (await a.get('/api/admin/audit?q=edit roster')).body[0];
-  assert.match(audit.detail, /\(past: re-prices 1 shifts\)$/);
+  assert.equal(real.body.repriced, 0);
   const future = await put('2026-11-03', CAFE);
   assert.equal(future.body.repriced, 0);
   assert.doesNotMatch((await a.get('/api/admin/audit?q=edit roster')).body[0].detail, /past/);
@@ -72,13 +70,13 @@ test('copy-week copies only filled cells and is undoable; clear-week removes tha
   assert.equal(r[`2026-10-26|${emp}`][0].type, 'CAFE');
 });
 
-test('clear-week with a rounded past shift reports repriced; dry run writes nothing', async () => {
+test('clear-week with a rounded past shift re-prices nothing; dry run writes nothing', async () => {
   const { a, emp, state, put } = await setup();
   await a.put('/api/admin/settings').send({ roundFrom: '2026-10-26' });
   await put('2026-10-27', CAFE);
   await a.post('/api/admin/shifts').send({ empId: emp, in: d(2026, 10, 27, 9, 8), out: d(2026, 10, 27, 17), breaks: [] });
   const dry = await a.post('/api/admin/roster/clear-week').send({ week: '2026-10-26', dryRun: true });
-  assert.deepEqual(dry.body, { repriced: 1, dryRun: true });
+  assert.deepEqual(dry.body, { repriced: 0, dryRun: true });
   assert.ok((await state()).roster[`2026-10-27|${emp}`]);
 });
 

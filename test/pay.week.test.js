@@ -71,15 +71,15 @@ test('open shift uses now', () => {
 
 const rosterAll = (start, end) => Object.fromEntries([0, 1, 2, 3, 4].map(i => [`2026-10-${26 + i}|e1`, [{ type: 'CAFE', start, end }]]));
 
-test('week uses rounded paid hours and counts late starts', () => {
+test('week uses clock times rounded to 5 min (not the roster); no late counts', () => {
   const data = tierFixture();
-  data.settings = { ...data.settings, rounding: true, roundGraceMin: 6, roundStepMin: 15, roundFrom: '2026-10-26' };
+  data.settings = { ...data.settings, rounding: true, roundFrom: '2026-10-26' };
   data.roster = rosterAll('09:00', '15:00');
-  data.shifts[0].in = d(2026,10,26,9,10);
+  data.shifts[0].in = d(2026,10,26,9,8);   // → 9:10
   const [r] = week(data, ws);
-  assert.equal(r.paid, 27.25);
-  assert.equal(r.late, 1);
-  assert.equal(r.lateMin, 10);
+  assert.equal(r.paid, 22 + (5 + 50 / 60 - 0.5));
+  assert.equal(r.late, 0);
+  assert.equal(r.lateMin, 0);
 });
 
 test('a week before roundFrom is identical to having no roster', () => {
