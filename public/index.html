@@ -45,7 +45,7 @@
 #app.admin[data-tab="payments"]{--accent-soft:var(--c-payments-soft)}
 #app.admin[data-tab="audit"]{--accent-soft:var(--c-audit-soft)}
 #app.admin[data-tab="settings"]{--accent-soft:var(--c-settings-soft)}
-#app.admin{min-height:100vh;background:linear-gradient(var(--accent-soft),#fff 320px)}
+#app.admin{min-height:100vh;background:#fff;color:#111827;--line:#e5e7eb;--line-soft:#f1f2f4;--sub:#6b7280;--dark:#111827}
 /* Admin header: white, sticky, logo + actions on top, icon-over-name tabs below. */
 #app.admin .topnav{position:-webkit-sticky;position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #e5e7eb;box-shadow:0 1px 3px rgba(16,24,40,.06)}
 #app.admin .bar{background:#fff;color:#111827;border-bottom:1px solid #f1f2f4;padding:12px 20px}
@@ -78,39 +78,6 @@
   #app.admin .tabs{padding:4px 6px 0;gap:2px}
   #app.admin .tabs button{min-width:74px;padding:8px 8px 10px;font-size:10px;letter-spacing:.04em}
 }
-#app.admin button,#app.admin .btn{border-color:var(--accent);color:var(--accent);box-shadow:3px 3px 0 var(--accent);border-radius:8px}
-#app.admin button.inv{background:var(--accent);color:var(--on-accent)}
-#app.admin input,#app.admin select{border-color:var(--accent);border-width:2px;border-radius:6px}
-#app.admin input:focus,#app.admin select:focus{outline-color:var(--accent)}
-#app.admin label{color:var(--accent)}
-#app.admin .tablewrap{border:2px solid var(--accent);box-shadow:0 4px 14px rgba(0,0,0,.08);border-radius:10px;background:#fff}
-#app.admin th,#app.admin td{border-color:var(--accent-soft)}
-#app.admin th{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-#app.admin tbody tr:nth-child(even) td{background:#fafafa}
-#app.admin tbody tr:hover td{background:var(--accent-soft)}
-#app.admin tr.tot td{background:var(--accent-soft);border-top:3px solid var(--accent)}
-#app.admin th .thbtn:focus-visible{outline-color:var(--on-accent)}
-#app.admin th button.thbtn{all:unset;cursor:pointer;color:inherit}
-#app.admin th small,#app.admin th .muted{color:inherit;opacity:.85}
-#app.admin svg .c-ink{fill:var(--accent)}
-#app.admin svg .s-ink{stroke:var(--accent)}
-#app.admin .section{border:2px solid var(--accent);border-radius:10px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.06)}
-#app.admin .section h3{color:var(--accent);border-left:8px solid var(--accent);padding-left:10px}
-#app.admin h2.title{color:var(--accent)}
-#app.admin .kpi{border:2px solid var(--accent);border-top:8px solid var(--accent);box-shadow:none;border-radius:10px;background:var(--accent-soft)}
-#app.admin .kpi .v{color:var(--accent)}
-#app.admin .kpis .kpi:nth-child(4n+2){--accent:var(--c-report);--accent-soft:var(--c-report-soft)}
-#app.admin .kpis .kpi:nth-child(4n+3){--accent:var(--c-shifts);--accent-soft:var(--c-shifts-soft)}
-#app.admin .kpis .kpi:nth-child(4n+4){--accent:var(--c-employees);--accent-soft:var(--c-employees-soft)}
-#app.admin .kpi.alert{border-color:var(--s-late);background:var(--s-late-bg)}
-#app.admin .kpi.alert .v{color:var(--s-late)}
-#app.admin .alerts li{border-color:var(--accent-soft);border-left-color:var(--accent);background:#fff;border-radius:6px}
-#app.admin .alerts li.lvl-high{border-left-color:var(--s-late);background:var(--s-late-bg)}
-#app.admin .tag{border-radius:999px}
-#app.admin .tag.b,#app.admin .tag.on{background:var(--s-on-bg);border-color:var(--s-on);color:var(--s-on)}
-#app.admin .tag.brk{background:var(--s-break-bg);border-color:var(--s-break);color:var(--s-break)}
-#app.admin .tag.late{background:var(--s-late-bg);border-color:var(--s-late);color:var(--s-late)}
-#app.admin .tag.ok{background:var(--s-ok-bg);border-color:var(--s-ok);color:var(--s-ok)}
 form[data-pay="hourly"] .pay-salary,form[data-pay="hourly"] span.pay-fixed,
 form[data-pay="fixed"] .pay-salary,form[data-pay="fixed"] .pay-hourly:not(.pay-fixed),form[data-pay="fixed"] span.pay-hourly,
 form[data-pay="salary"] .pay-hourly,form[data-pay="salary"] .pay-fixed{display:none}
@@ -382,6 +349,122 @@ html{-webkit-text-size-adjust:100%}
 .check{display:flex;align-items:center;gap:8px;margin:0;padding:10px;border:2px solid var(--ink);font-weight:700;text-transform:none;letter-spacing:0;cursor:pointer}
 .check input{width:20px;height:20px;margin:0;flex:none}
 .check:has(input:checked){background:var(--ink);color:var(--paper)}
+/* Admin body: white cards, thin grey borders, pill buttons, sentence-case text. */
+#app.admin .wrap{max-width:1200px}
+#app.admin h2.title{font-size:22px;font-weight:700;letter-spacing:-.01em;text-transform:none;color:var(--dark);margin:4px 0 16px}
+#app.admin h3{text-transform:none;letter-spacing:-.01em}
+#app.admin small,#app.admin .muted{color:var(--sub)}
+#app.admin a{color:var(--dark)}
+#app.admin label{font-size:13px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--sub);margin-bottom:6px}
+#app.admin button,#app.admin .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:600;text-transform:none;letter-spacing:0;padding:10px 18px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--dark);box-shadow:0 1px 2px rgba(16,24,40,.05);transition:background .12s,border-color .12s}
+#app.admin button:hover,#app.admin .btn:hover{background:#f9fafb;border-color:#d1d5db}
+#app.admin button:active,#app.admin .btn:active{transform:scale(.98);box-shadow:none}
+#app.admin button.sm,#app.admin .btn.sm{padding:7px 14px;font-size:13px;border-radius:999px;border-width:1px}
+#app.admin button.inv{background:var(--dark);border-color:var(--dark);color:#fff}
+#app.admin button.inv:hover{background:#1f2937}
+#app.admin button:focus-visible,#app.admin .btn:focus-within{outline:2px solid var(--dark);outline-offset:2px}
+#app.admin input,#app.admin select{border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:#fff;color:var(--dark);font-size:15px;transition:border-color .12s,box-shadow .12s}
+#app.admin input:focus,#app.admin select:focus{outline:0;border-color:var(--dark);box-shadow:0 0 0 3px rgba(17,24,39,.08)}
+#app.admin input[type=checkbox],#app.admin input[type=radio]{width:18px;height:18px;padding:0;accent-color:var(--dark)}
+#app.admin .section,#app.admin .paycard,#app.admin .day,#app.admin .pweek{border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+#app.admin .section{padding:20px}
+#app.admin .section h3{font-size:16px;font-weight:600;color:var(--dark);border:0;padding:0;margin:0 0 14px}
+#app.admin .paycard h3{text-transform:none;font-weight:600}
+#app.admin .paycard.overdue{border-color:#fca5a5;box-shadow:0 0 0 3px #fee2e2}
+#app.admin .paypart{border-top:1px solid var(--line-soft)}
+#app.admin .paypart .pname{text-transform:none}
+#app.admin .kpis{gap:12px}
+#app.admin .kpi{border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);padding:16px 18px}
+#app.admin .kpi .v{font-size:26px;font-weight:700;color:var(--dark);letter-spacing:-.02em}
+#app.admin .kpi .k{font-size:13px;font-weight:500;color:var(--sub);text-transform:none;letter-spacing:0}
+#app.admin .kpi.alert{border-color:#fecaca;background:#fff5f5}
+#app.admin .kpi.alert .v{color:#c0262d}
+#app.admin .alerts li{border:1px solid var(--line);border-left:4px solid #9ca3af;border-radius:12px;background:#fff;padding:12px 14px;font-size:14px}
+#app.admin .alerts li.lvl-high{border-left-color:#dc2626;background:#fff5f5}
+#app.admin .tablewrap{border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);overflow:auto}
+#app.admin table{font-size:14px}
+#app.admin th,#app.admin td{border:0;border-bottom:1px solid var(--line-soft);padding:12px 14px}
+#app.admin th{background:#f9fafb;color:var(--sub);font-size:12px;font-weight:600;letter-spacing:.03em;border-bottom:1px solid var(--line)}
+#app.admin th .thbtn:focus-visible{outline-color:var(--dark)}
+#app.admin th button.thbtn{all:unset;cursor:pointer;color:inherit}
+#app.admin th small,#app.admin th .muted{color:inherit;opacity:.85}
+#app.admin tbody tr:last-child td{border-bottom:0}
+#app.admin tbody tr:hover td{background:#fafafa}
+#app.admin tr.tot td{background:#f9fafb;border-top:1px solid var(--line);font-weight:700}
+#app.admin svg .c-ink{fill:var(--accent)}
+#app.admin svg .s-ink{stroke:var(--accent)}
+#app.admin .tag{border:0;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:600;background:#f3f4f6;color:#374151}
+#app.admin .tag.b,#app.admin .tag.on,#app.admin .tag.ok{background:var(--s-ok-bg);color:var(--s-ok)}
+#app.admin .tag.brk{background:var(--s-break-bg);color:var(--s-break)}
+#app.admin .tag.late{background:var(--s-late-bg);color:var(--s-late)}
+#app.admin .badge{border-radius:999px}
+#app.admin .paysum{border-width:1px;border-radius:16px;font-size:16px}
+#app.admin .pweek{padding:14px 16px}
+#app.admin .pchip{border:1px solid;border-radius:12px;box-shadow:none}
+#app.admin .pchip.open{background:#fff;border-color:var(--line);color:var(--dark)}
+#app.admin .pchip.paid{background:#137333;border-color:#137333;color:#fff}
+#app.admin .pchip.late{background:var(--s-late);border-color:var(--s-late);color:#fff}
+#app.admin .pchip span{letter-spacing:.02em}
+#app.admin .day{padding:12px 14px}
+#app.admin .day.today{box-shadow:inset 4px 0 0 var(--dark)}
+#app.admin .dshift{border-top:1px solid var(--line-soft)}
+#app.admin .check{border:1px solid var(--line);border-radius:12px;font-weight:500}
+#app.admin .check:has(input:checked){background:var(--dark);border-color:var(--dark);color:#fff}
+#app.admin .ampm span{border:1px solid var(--line);font-weight:600;color:var(--dark)}
+#app.admin .ampm label:first-child span{border-radius:12px 0 0 12px}
+#app.admin .ampm label:last-child span{border-radius:0 12px 12px 0}
+#app.admin .ampm input:checked+span{background:var(--dark);border-color:var(--dark)}
+#app.admin .progress{border:0;border-radius:999px;background:#f3f4f6;overflow:hidden;height:8px}
+#app.admin .progress i{background:var(--dark);border-radius:999px}
+#app.admin .roster-wrap{border:1px solid var(--line);border-radius:16px;background:#fff}
+#app.admin .roster-grid th,#app.admin .roster-grid td{border:0;border-right:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft)}
+#app.admin .roster-grid th{background:#f9fafb}
+#app.admin .roster-grid th.rname{background:#f9fafb;color:var(--sub)}
+#app.admin .roster-grid .rcell:hover{background:#fafafa}
+#app.admin .roster-grid .rcell.draft{outline:2px dashed var(--dark);background:#fffbeb}
+#app.admin .roster-grid .today{box-shadow:inset 0 0 0 2px var(--dark)}
+#app.admin .roster-grid tfoot td,#app.admin .roster-grid tfoot .rname{background:#f9fafb}
+#app.admin button.save-roster{background:#dc2626;border-color:#dc2626;color:#fff;box-shadow:none}
+#app.admin .chip{border-width:1px;border-radius:8px;font-weight:600}
+@media (max-width:700px){
+  #app.admin h2.title{font-size:19px}
+  #app.admin .section{padding:16px}
+  #app.admin .kpi{padding:12px 14px}
+  #app.admin .kpi .v{font-size:21px}
+  #app.admin button.sm,#app.admin .btn.sm{padding:9px 14px}
+  #app.admin .tablewrap{box-shadow:none}
+  #app.admin table.stack tr{border-bottom:1px solid var(--line)}
+  #app.admin table.stack td{border-bottom:0;padding:6px 14px}
+  #app.admin table.stack td::before{text-transform:none;letter-spacing:0;font-size:12px;font-weight:500}
+  #app.admin table.stack td.head{background:#fff;padding-top:14px;font-size:16px}
+  #app.admin table.stack tr.tot td{background:#f9fafb}
+}
+/* Pop-ups and messages (admin and kiosk) */
+.modal{background:rgba(17,24,39,.45)}
+.modal .box{border:0;border-radius:20px;box-shadow:0 20px 50px rgba(16,24,40,.25)}
+.modal h2{text-transform:none;font-size:20px;letter-spacing:-.01em}
+.modal .box{--line:#e5e7eb;--sub:#6b7280;--dark:#111827;color:var(--dark)}
+.modal label{font-size:13px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--sub);margin-bottom:6px}
+.modal button,.modal .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:600;text-transform:none;letter-spacing:0;padding:10px 18px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--dark);box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.modal button:hover{background:#f9fafb}
+.modal button:active{transform:scale(.98);box-shadow:none}
+.modal button.sm{padding:7px 14px;font-size:13px;border-radius:999px}
+.modal button.inv{background:var(--dark);border-color:var(--dark);color:#fff}
+.modal button:focus-visible{outline:2px solid var(--dark);outline-offset:2px}
+.modal input,.modal select{border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:15px}
+.modal input:focus,.modal select:focus{outline:0;border-color:var(--dark);box-shadow:0 0 0 3px rgba(17,24,39,.08)}
+.modal input[type=checkbox],.modal input[type=radio]{width:18px;height:18px;padding:0;accent-color:var(--dark)}
+.modal .check{border:1px solid var(--line);border-radius:12px;font-weight:500}
+.modal .check:has(input:checked){background:var(--dark);border-color:var(--dark);color:#fff}
+.modal .ampm span{border:1px solid var(--line);font-weight:600}
+.modal .ampm label:first-child span{border-radius:12px 0 0 12px}
+.modal .ampm label:last-child span{border-radius:0 12px 12px 0}
+.modal .ampm input:checked+span{background:var(--dark);border-color:var(--dark)}
+.modal .section{border:1px solid var(--line);border-radius:14px}
+.modal .section h3{text-transform:none;font-weight:600}
+.modal .tag{border:0;border-radius:999px;padding:2px 9px;background:#f3f4f6}
+.toast{border:0;outline:0;border-radius:14px;background:#111827;box-shadow:0 10px 30px rgba(16,24,40,.25);font-weight:600}
+.toast button{border-radius:999px;box-shadow:none;text-transform:none;letter-spacing:0}
 </style>
 </head>
 <body>
