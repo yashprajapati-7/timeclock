@@ -52,6 +52,8 @@ export function createApp({ db, clock = Date.now, trustProxy = false, mailer = n
   // Static UI + the shared pure modules the browser imports. Paths come from ROOT, never the cwd.
   const noCache = { setHeaders: res => res.set('Cache-Control', 'no-cache') };
   app.use('/shared', express.static(path.join(ROOT, 'src', 'shared'), noCache));
+  // Short link for staff: /me opens My Portal.
+  app.get('/me', (req, res) => res.redirect('/#me'));
   app.use(express.static(path.join(ROOT, 'public'), noCache));
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {

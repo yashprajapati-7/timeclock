@@ -316,8 +316,10 @@ const Staff = {
     const mine = Staff.requests.adjust.slice(0, 10);
     return html`
       <div class="balance">
-        <span>Total balance</span><b>${Staff.money(d.balance ?? 0)}</b>
+        <span>Remaining balance</span><b>${Staff.money(d.balance ?? 0)}</b>
         <small>${d.overdue > 0 ? html`Overdue ${Staff.money(d.overdue)} · ` : ''}still to be paid to you</small>
+        <div class="bal3"><div><small>Total pay</small><b>${Staff.money(d.earned ?? 0)}</b></div><div><small>Paid to you</small><b>${Staff.money(d.paid ?? 0)}</b></div>
+          <div><small>Remaining</small><b>${Staff.money(d.balance ?? 0)}</b></div></div>
       </div>
       <div class="seg" role="tablist">
         <button class="${Staff.week === lastWeek ? 'on' : ''}" data-act="staffWeek" data-k="${lastWeek}">Last week</button>
@@ -325,11 +327,7 @@ const Staff = {
       </div>
       <div class="row"><input type="date" value="${Staff.week}" max="${ymd(Date.now())}" data-change="staffWeekPick" aria-label="Find a week" style="max-width:220px"></div>
       <h2 class="title">${range}</h2>
-      ${w ? html`<div class="tablewrap"><table class="sheet">
-        <thead><tr><th class="l">Date</th><th>Hours worked</th></tr></thead>
-        <tbody>${w.days.map(x => html`<tr class="${x.day === w.today ? 'today' : ''}"><td class="l">${dayLong(x.day)}</td><td>${x.hours ? fmtHM(x.hours) : html`<span class="muted">–</span>`}</td></tr>`)}</tbody>
-        <tfoot><tr class="tot"><td class="l">Week total</td><td>${fmtHM(w.total)}</td></tr></tfoot>
-      </table></div>` : ''}
+      ${w ? Staff.weekTable(w) : ''}
       <button class="inv wide" data-act="staffAdjust">Request adjustment</button>
       <h3 class="subhead">My payment slips</h3>
       ${Staff.slips.length ? html`<div class="sliplist">${Staff.slips.slice(0, 20).map(x => html`<button class="slipitem" data-act="staffSlip" data-id="${x.id}">
@@ -340,6 +338,30 @@ const Staff = {
         <div class="rq-times"><span><small>Was</small><b>${r.origIn == null ? 'no shift' : `${fmtTime(r.origIn)}–${r.origOut == null ? 'on shift' : fmtTime(r.origOut)}`}</b></span><span class="arrow">→</span>
           <span><small>Asked for</small><b>${fmtTime(r.newIn)}–${fmtTime(r.newOut)}</b></span></div>
         <p class="rq-note">“${r.note}”</p>${r.reason ? html`<p class="rq-reason">Reason: ${r.reason}</p>` : ''}</div>`)}</div>` : ''}`;
+  },
+
+  // The week, day by day: clock-in, clock-out, break, hours; then pay, paid and remaining for the week.
+  weekTable(w){
+    const dash = html`<span class="muted">–</span>`, p = w.pay ?? { amount: 0, paid: 0, left: 0, payments: [] };
+    const rows = w.days.flatMap(x => {
+      const cls = x.day === w.today ? 'today' : '';
+      if(!x.shifts.length) return [html`<tr class="${cls} off"><td class="l">${dayLong(x.day)}</td><td>${dash}</td><td>${dash}</td><td>${dash}</td><td>${dash}</td></tr>`];
+      return x.shifts.sort((a, b) => a.in - b.in).map((s, i) => html`<tr class="${cls}"><td class="l">${i ? '' : dayLong(x.day)}</td>
+        <td>${fmtTime(s.in)}</td><td>${s.out ? fmtTime(s.out) : html`<b>on shift</b>`}</td>
+        <td>${s.breakMin ? html`<span title="${(s.breaks || []).map(b => `${fmtTime(b.start)}–${b.end ? fmtTime(b.end) : '…'}`).join(', ')}">${fmtMin(s.breakMin)}</span>` : dash}</td>
+        <td><b>${fmtHM(s.paid)}</b></td></tr>`);
+    });
+    return html`<div class="tablewrap"><table class="sheet times">
+        <thead><tr><th class="l">Date</th><th>In</th><th>Out</th><th>Break</th><th>Hours</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr class="tot"><td class="l" colspan="4">Total hours</td><td>${fmtHM(w.total)}</td></tr></tfoot>
+      </table></div>
+      <div class="section weekpay"><dl class="wsum">
+        <div><dt>Pay for this week</dt><dd>${Staff.money(p.amount)}</dd></div>
+        <div><dt>Paid</dt><dd>${Staff.money(p.paid)}</dd></div>
+        <div class="tot"><dt>Remaining</dt><dd>${Staff.money(p.left)}</dd></div></dl>
+        ${p.payments.length ? html`<p class="muted" style="margin:8px 0 0">${p.payments.map(x => `${Staff.money(x.amount)} ${x.method === 'bank' ? 'by bank' : 'in cash'} on ${dayLong(x.paidOn)}`).join(' · ')}</p>` : ''}
+      </div>`;
   },
 
   details(){
@@ -571,6 +593,7 @@ function empFields(e, p = 'e'){
     <div><label for="${p}Start">Start date</label><input id="${p}Start" name="startDate" type="date" value="${v(e.startDate)}"></div>
   </div>
   <h3 style="margin:8px 0">Staff app login</h3>
+  <p class="muted" style="margin:0 0 8px">My Portal link: <b>${portalUrl()}</b>${e.loginId ? html` <button type="button" class="sm" data-act="copyInvite" data-id="${e.id ?? ''}">Copy message for ${e.name}</button>` : ''}</p>
 
   <div class="grid">
     <div><label for="${p}Login">Login ID</label><input id="${p}Login" name="loginId" value="${v(e.loginId)}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. ann"></div>
@@ -684,6 +707,13 @@ function weekHoursHtml(e, week){
     <table class="slip-sum"><tbody><tr><td class="l">Pay for the week</td><td>${money((w?.ac ?? 0) + (w?.c ?? 0))}</td></tr>
       <tr><td class="l">Paid</td><td>${money((w?.acPaid ?? 0) + (w?.cPaid ?? 0))}</td></tr>
       <tr class="tot"><td class="l">Still to pay</td><td>${money(w?.left ?? 0)}</td></tr></tbody></table>`;
+}
+// The address staff open for My Portal (the server sends /me on to it).
+const portalUrl = () => `${location.origin}/me`;
+async function copyText(text, done){
+  try{ await navigator.clipboard.writeText(text); Toast.show(done, {ms:2200}); }
+  catch{ Modal.open(html`<h2 id="modalTitle">Copy this</h2><textarea rows="5" readonly autofocus>${text}</textarea>
+    <div class="row" style="margin-top:12px"><button type="button" data-act="modalCancel">Close</button></div>`); }
 }
 const pendingRequests = () => [...(db()?.adjustRequests || []), ...(db()?.leaveRequests || [])].filter(r => r.status === 'pending').length;
 
@@ -903,7 +933,10 @@ const Views = {
   },
 
   employees(){
-    return html`<div class="row">
+    return html`<div class="section portallink"><div><b>My Portal link for staff</b>
+        <small class="muted">Send this to employees. They sign in with the Login ID and password set in their details.</small></div>
+        <div class="row tight"><code>${portalUrl()}</code><button class="sm inv" data-act="copyPortal">Copy link</button></div></div>
+      <div class="row">
         <button class="inv" data-act="addEmp">+ Add employee</button>
         <input type="search" placeholder="Search employees…" value="${ui.empQuery}" data-input="empSearch" style="max-width:320px" aria-label="Search employees">
       </div>
@@ -1160,6 +1193,11 @@ const Actions = {
     const e = empById(d.emp); if(!e) return;
     Modal.open(html`<h2 id="modalTitle">${e.name} · ${fmtWeek(d.week, true)}</h2>${weekHoursHtml(e, d.week)}
       <div class="row" style="margin-top:16px"><button type="button" data-act="modalCancel">Close</button></div>`);
+  },
+  copyPortal: () => copyText(portalUrl(), 'Link copied'),
+  copyInvite: d => {
+    const e = empById(d.id); if(!e) return;
+    copyText(`Hi ${e.name}, see your hours, breaks, pay and payment slips in My Portal:\n${portalUrl()}\nLogin ID: ${e.loginId}\n(Ask your manager for your password.)`, 'Message copied');
   },
   slipOpen: d => showSlip(`/api/admin/slips/${encodeURIComponent(d.id)}`),
   staffSlip: d => showSlip(`/api/staff/slips/${encodeURIComponent(d.id)}`),

@@ -52,7 +52,7 @@ test('dashboard has no hours charts; no Adjustment or Audit Log tab', () => {
 test('payments: every employee as a card, tick the ones paid, record a payment; My Portal', () => {
   assert.ok(!js.includes('data-change="payEmp"'), 'no employee dropdown on Payments');
   has('data-act="payOpen"'); has('data-submit="payTicked"'); has('data-submit="payRecord"');
-  has('data-act="payWeekDays"'); has('data-act="slipOpen"'); has('data-act="staffSlip"'); has('data-act="slipPrint"'); has('/api/staff/slips'); has('Payment slips');
+  has('data-act="payWeekDays"'); has('data-act="slipOpen"'); has('data-act="staffSlip"'); has('data-act="slipPrint"'); has('/api/staff/slips'); has('Payment slips'); has('data-act="copyPortal"'); has('data-act="copyInvite"'); has('<th>Break</th>'); has('Remaining balance');
   has('/api/admin/payments/mark-many');
   has('Owed to staff');
   has("'AC Pay'"); has("'C Pay'");
@@ -70,7 +70,7 @@ test('payments: every employee as a card, tick the ones paid, record a payment; 
 });
 
 test('shifts, dashboard, settings, kiosk', () => {
-  has('<th>Hours worked</th>');   // My Pay timesheet: Date and Hours worked only
+  has('<th>Hours</th>');   // My Pay timesheet: Date and Hours worked only
   assert.ok(!js.includes('OT ${c.overMin}m'), 'no roster-based OT tag');
   assert.ok(!js.includes('name="otApproved"'), 'no approve-overtime box');
   has('Coming up');

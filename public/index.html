@@ -569,6 +569,24 @@ dl.details dd{margin:0;font-weight:600;text-align:right;word-break:break-word}
   body.printslip .modal{position:static;background:none;padding:0;display:block;overflow:visible}
   body.printslip .modal .box{box-shadow:none;border:0;max-width:none;width:auto;margin:0;padding:0}
 }
+
+/* My Portal: balance breakdown, week times and pay; staff link */
+.balance .bal3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.2)}
+.balance .bal3 div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.balance .bal3 small{opacity:.8;font-size:12px}
+.balance .bal3 b{font-size:16px}
+#app.portal table.times th,#app.portal table.times td{padding:10px 8px;font-size:14px}
+#app.portal table.times tr.off td{color:#9ca3af}
+.weekpay{margin-top:12px}
+dl.wsum{margin:0;display:grid;gap:6px}
+dl.wsum div{display:flex;justify-content:space-between;gap:12px}
+dl.wsum dt{color:#6b7280}
+dl.wsum dd{margin:0;font-weight:600}
+dl.wsum .tot{border-top:2px solid #111827;padding-top:8px}
+dl.wsum .tot dt,dl.wsum .tot dd{color:#111827;font-weight:700;font-size:16px}
+.portallink{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.portallink>div:first-child{display:flex;flex-direction:column;gap:2px}
+.portallink code{background:#f3f4f6;padding:6px 10px;border-radius:8px;font-size:14px;word-break:break-all}
 </style>
 </head>
 <body>

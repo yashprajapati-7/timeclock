@@ -106,3 +106,26 @@ test('exact shifts count to the second, not whole minutes per piece', () => {
   assert.ok(Math.abs(c.paid - exact) < 1e-9, `${c.paid} vs ${exact}`);
   assert.equal(c.ded, 15);
 });
+
+test('My Portal week: in, out, break and hours per shift, the week pay, paid and remaining; totals in /me; /me link', async () => {
+  const { a, s, ann, app } = await setup();
+  await a.post('/api/admin/payments').send({ empId: ann, week: WEEK, method: 'cash', amount: 30, paidOn: '2026-10-30' });
+  const w = (await s.get(`/api/staff/week?week=${WEEK}`)).body;
+  const sh = w.days[0].shifts[0];
+  assert.equal(sh.in, d(2026, 10, 26, 9));
+  assert.equal(sh.out, d(2026, 10, 26, 13));
+  assert.equal(sh.breakMin, 15);
+  assert.equal(sh.breaks.length, 1);
+  assert.equal(sh.paid, 3.75);
+  assert.equal(w.pay.amount, 3.75 * 25);
+  assert.equal(w.pay.paid, 30);
+  assert.equal(w.pay.left, 3.75 * 25 - 30);
+  assert.deepEqual(w.pay.payments, [{ paidOn: '2026-10-30', method: 'cash', amount: 30 }]);
+  const me = (await s.get('/api/staff/me')).body;
+  assert.equal(me.earned, 16 * 25 + 3.75 * 25);
+  assert.equal(me.paid, 30);
+  assert.equal(me.balance, me.earned - me.paid);
+  const r = await request(app).get('/me');
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.location, '/#me');
+});

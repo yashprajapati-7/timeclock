@@ -9,7 +9,7 @@ import { ymd, startOfWeek, addDays, addDaysYmd, fmtDay } from '../shared/format.
 import { leaveLabel } from '../shared/requests.js';
 import { verifyPin } from '../auth/hash.js';
 import { STAFF_COOKIE, STAFF_PERSIST_DAYS, createStaffSession, touchStaffSession, destroyStaffSession, purgeStaffSessions, parseCookies } from '../auth/sessions.js';
-import { calcAll, payHistory } from '../shared/pay.js';
+import { calcAll, payHistory, payWeek } from '../shared/pay.js';
 
 export function requireStaff({ db, clock }){
   return (req, res, next) => {
@@ -67,11 +67,12 @@ export function staffRoutes(ctx){
         .sort((a, b) => a.in - b.in),
     });
     // Balance: everything still to be paid for tracked weeks, this week included.
-    const balance = Math.round(h.weeks.filter(w => w.tracked).reduce((a, w) => a + w.left, 0) * 100) / 100;
+    const tracked = h.weeks.filter(w => w.tracked), sum = f => Math.round(tracked.reduce((a, w) => a + f(w), 0) * 100) / 100;
+    const balance = sum(w => w.left), earned = sum(w => w.ac + w.c), paid = sum(w => w.acPaid + w.cPaid);
     res.json({ employee: { name: e.name, payType: e.payType, role: e.role, email: e.email, phone: e.phone,
         birthday: e.birthday, startDate: e.startDate, loginId: e.loginId },
       company: st.company, currency: st.currency, tierHours: st.tierHours,
-      overdue: h.overdue, balance, weeks: h.weeks.map(week) });
+      overdue: h.overdue, balance, earned, paid, weeks: h.weeks.map(week) });
   });
 
   // One week's timesheet: paid hours per day (by clock-in day) and the shifts behind them.
@@ -80,15 +81,20 @@ export function staffRoutes(ctx){
     const ws = /^\d{4}-\d{2}-\d{2}$/.test(q) ? startOfWeek(new Date(q + 'T00:00')) : startOfWeek(now);
     if(Number.isNaN(+ws)) throw new HttpError(422, 'Week must be a date (YYYY-MM-DD)');
     const a = +ws, b = +addDays(ws, 7);
-    const shifts = listShifts(db, { from: a, to: b, empId: e.id });
-    const calcs = calcAll({ settings: getSettings(db), shifts }, now);
+    const shifts = listShifts(db, { from: a, to: b, empId: e.id }), st = getSettings(db);
+    const calcs = calcAll({ settings: st, shifts }, now);
     const days = Array.from({ length: 7 }, (_, i) => ({ day: ymd(addDays(ws, i)), hours: 0, shifts: [] }));
     for(const sh of shifts){
       const d = days.find(x => x.day === ymd(sh.in)), c = calcs.get(sh.id);
       d.hours += c.paid;
-      d.shifts.push({ id: sh.id, in: sh.in, out: sh.out, paid: c.paid });
+      d.shifts.push({ id: sh.id, in: sh.in, out: sh.out, paid: c.paid, breakMin: Math.round(c.ded),
+        breaks: sh.breaks.map(x => ({ start: x.start, end: x.end })) });
     }
-    res.json({ week: ymd(ws), today: ymd(now), days, total: days.reduce((t, d) => t + d.hours, 0) });
+    // Pay for this week: what it comes to, what was paid (and when) and what is left.
+    const w = payWeek(loadData(db), listPayments(db), e.id, ws, now);
+    const pay = { amount: w ? w.ac + w.c : 0, paid: w ? w.acPaid + w.cPaid : 0, left: w?.left ?? 0,
+      payments: (w?.payments ?? []).map(p => ({ paidOn: p.paidOn, method: p.method, amount: p.amount })) };
+    res.json({ week: ymd(ws), today: ymd(now), days, total: days.reduce((t, d) => t + d.hours, 0), pay });
   });
 
   // Own payment slips: the list, and one in full (only their own).
