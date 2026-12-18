@@ -634,7 +634,7 @@ function payChip(w, method, empId){
   if(!(due > 0) && !(given > 0)) return html`<span class="pchip none">${name}<b>–</b></span>`;
   const paid = left <= 0, late = !paid && w.ended && w.tracked;
   const state = paid ? 'PAID' : given > 0 ? `${money(left)} LEFT` : late ? 'OVERDUE' : 'UNPAID';
-  const x = w.row ? Pay.splitDetail(w.row, num(db().settings.tierHours)) : null, off = ac ? x?.fromAc : x?.fromCash;
+  const x = !ac && w.row ? Pay.splitDetail(w.row, num(db().settings.tierHours)) : null, off = x?.fromCash;
   const rent = off > 0 ? ` · after ${x.dedName} ${money(off)}` : '';
   return html`<button class="pchip ${paid ? 'paid' : late ? 'late' : 'open'}" data-act="payMark" data-emp="${empId}" data-week="${w.week}" data-method="${method}" data-k="${paid ? '0' : '1'}"
     title="Tap to mark ${paid ? 'unpaid' : 'paid'}">${name}<b>${money(due)}</b><span>${state}${rent}</span></button>`;
@@ -720,15 +720,17 @@ function splitHtml(x, M){
   if(!x) return '';
   const row = (k, v, cls = '') => html`<tr class="${cls}"><td class="l">${k}</td><td>${v}</td></tr>`;
   const neg = v => '−' + M(v);
-  const note = x.fromCash + x.fromAc > 0 ? html`<p class="splitnote">${x.dedName} ${M(x.fromCash + x.fromAc)} comes off the cash first${x.fromAc > 0 ? html`; cash only covered ${M(x.fromCash)}, so the other ${M(x.fromAc)} came off AC Pay` : ''}.</p>` : '';
+  const note = x.fromCash + x.short > 0 ? html`<p class="splitnote">${x.dedName} comes off the cash only, never AC Pay${x.short > 0
+    ? html`. This week the cash was ${M(x.fromCash)}, so ${M(x.fromCash)} was taken and ${M(x.short)} of ${x.dedName} was not taken` : ''}.</p>` : '';
   if(x.cashOnly) return html`<table class="slip-sum split"><tbody>
     ${row('Pay for the hours', M(x.cBase))}${x.allow ? row('+ Allowances', M(x.allow)) : ''}${x.fromCash ? row(`− ${x.dedName}`, neg(x.fromCash)) : ''}
     ${row('C Pay (cash)', M(x.c), 'tot')}</tbody></table>${note}`;
   return html`<table class="slip-sum split"><tbody>
-    ${row(x.acLabel, M(x.acBase))}${x.allow ? row('+ Allowances', M(x.allow)) : ''}${x.fromAc ? row(`− ${x.dedName} (rest)`, neg(x.fromAc)) : ''}
+    ${row(x.acLabel, M(x.acBase))}${x.allow ? row('+ Allowances', M(x.allow)) : ''}
     ${row('AC Pay (bank)', M(x.ac), 'tot')}
     ${row(x.h2 != null ? `After ${x.tier}h · ${num(x.h2).toFixed(2)}h × ${M(x.r2)}` : `After ${x.tier}h`, M(x.cBase))}${x.fromCash ? row(`− ${x.dedName}`, neg(x.fromCash)) : ''}
-    ${row('C Pay (cash)', M(x.c), 'tot')}</tbody></table>${note}`;
+    ${row('C Pay (cash)', M(x.c), 'tot')}
+    ${x.short > 0 ? row(`${x.dedName} not taken (cash too small)`, M(x.short), 'muted') : ''}</tbody></table>${note}`;
 }
 // The address staff open for My Portal (the server sends /me on to it).
 const portalUrl = () => `${location.origin}/me`;
@@ -868,7 +870,7 @@ const Views = {
     const thisWeek = tracked.find(w => !w.ended);
     const tier = num(db().settings.tierHours);
     const parts = [...tracked].reverse().flatMap(w => { const x = w.row ? Pay.splitDetail(w.row, tier) : null;
-      return [['bank', 'AC Pay', w.acLeft, w.acPaid, x?.fromAc], ['cash', 'C Pay', w.cLeft, w.cPaid, x?.fromCash]]
+      return [['bank', 'AC Pay', w.acLeft, w.acPaid, 0], ['cash', 'C Pay', w.cLeft, w.cPaid, x?.fromCash]]
         .filter(([, , left]) => left > 0).map(([m, name, left, given, off]) => ({ w, m, name, left, given, off, dedName: x?.dedName })); });
     const paidWeeks = h.weeks.filter(w => w.payments.length).slice(0, 8);
     const today = ymd(Date.now()), slips = (db().slips || []).filter(x => x.empId === e.id).slice(0, 12);

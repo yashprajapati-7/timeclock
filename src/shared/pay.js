@@ -103,9 +103,13 @@ export function week(data, ws, now = Date.now()){
     // Recurring items apply in their weeks, but only when there is pay that week (no allowance for a week off).
     const fixed = (e.fixedItems || []).filter(f => f.from <= key && (!f.to || key <= f.to) && (paid > 0 || salary > 0));
     const sum = (type, list) => list.filter(x => x.type === type).reduce((acc, x) => acc + num(x.amount), 0);
-    const allow = sum('allowance', adj) + sum('allowance', fixed), deduct = sum('deduction', adj) + sum('deduction', fixed);
+    const allow = sum('allowance', adj) + sum('allowance', fixed), deductFull = sum('deduction', adj) + sum('deduction', fixed);
+    // Deductions (e.g. rent) are only ever taken from the cash part (C Pay), never from AC Pay: when the cash is less
+    // than the rent, only the cash is taken and the rest is not taken that week (deductShort).
+    const cashPart = e.payType === 'fixed' ? gross + allow : p2;
+    const deduct = Math.min(deductFull, Math.max(0, cashPart)), deductShort = Math.round((deductFull - deduct) * 100) / 100;
     const items = [...fixed, ...adj].map(x => ({ type: x.type, label: x.label, amount: num(x.amount) }));
-    rows.push({ e, shifts, days, total, ded, paid, h1, h2, r1, r2, p1, p2, acFixed, gross, salary, fixed, items, allow, deduct,
+    rows.push({ e, shifts, days, total, ded, paid, h1, h2, r1, r2, p1, p2, acFixed, gross, salary, fixed, items, allow, deduct, deductFull, deductShort,
       net: gross + allow - deduct, open, late, lateMin });
   }
   return rows;
@@ -117,25 +121,23 @@ export const hasPay = r => r.paid > 0 || (r.salary ?? 0) > 0 || r.allow > 0 || r
 // ----- AC Pay (bank) and C Pay (cash) -----
 const cents = v => Math.round(v * 100) / 100;
 // AC Pay = pay for the first tierHours (or the fixed AC amount, or the salary) plus allowances; C Pay = pay for the hours after.
-// Deductions (e.g. rent) come off C Pay (cash) first; only what cash cannot cover comes off AC Pay.
+// Deductions (e.g. rent) come off C Pay (cash) only, never AC Pay (week() already caps them at the cash part).
 // Fixed-rate staff are paid all in cash.
 export function split(r){
   if(r.e.payType === 'fixed') return { ac: 0, c: cents(Math.max(0, r.net)) };
-  let ac = r.gross - r.p2 + r.allow, c = r.p2 - r.deduct;
-  if(c < 0){ ac += c; c = 0; }
-  if(ac < 0) ac = 0;
-  return { ac: cents(ac), c: cents(Math.max(0, c)) };
+  return { ac: cents(Math.max(0, r.gross - r.p2 + r.allow)), c: cents(Math.max(0, r.p2 - r.deduct)) };
 }
 
-// How the split is worked out, for showing it: what each part starts from, and how much of the deductions
-// (e.g. rent) comes off C Pay (cash) and how much off AC Pay. Same rule as split().
+// How the split is worked out, for showing it: what each part starts from, how much of the deductions (e.g. rent)
+// comes off C Pay (cash), and how much was not taken because the cash was less (short). Same rule as split().
 export function splitDetail(r, tier = 24){
   const { ac, c } = split(r), names = (r.items || []).filter(x => x.type === 'deduction').map(x => x.label).filter(Boolean);
   const dedName = names.length ? [...new Set(names)].join(' + ') : 'deductions';
-  if(r.e.payType === 'fixed') return { cashOnly: true, ac, c, cBase: cents(r.gross), allow: cents(r.allow), fromCash: cents(r.deduct), fromAc: 0, dedName };
+  const short = cents(r.deductShort ?? 0);
+  if(r.e.payType === 'fixed') return { cashOnly: true, ac, c, cBase: cents(r.gross), allow: cents(r.allow), fromCash: cents(r.deduct), short, dedName };
   const acBase = cents(r.gross - r.p2), cBase = cents(r.p2), fromCash = cents(Math.min(r.deduct, Math.max(0, cBase)));
   const acLabel = r.e.payType === 'salary' ? 'Weekly salary' : r.acFixed != null ? `Fixed AC Pay (first ${tier}h)` : `First ${tier}h pay`;
-  return { cashOnly: false, acLabel, tier, h2: r.h2, r2: r.r2, ac, c, acBase, cBase, allow: cents(r.allow), fromCash, fromAc: cents(Math.min(r.deduct - fromCash, acBase + r.allow)), dedName };
+  return { cashOnly: false, acLabel, tier, h2: r.h2, r2: r.r2, ac, c, acBase, cBase, allow: cents(r.allow), fromCash, short, dedName };
 }
 
 // First pay week that counts towards "overdue": the setting, else the first week anyone clocked in or was paid,
