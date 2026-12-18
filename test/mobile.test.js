@@ -17,9 +17,9 @@ test('phone layout rules exist', () => {
 
 test('data tables are stackable and labelled', () => {
   const stacked = js.match(/<table class="stack">/g) || [];
-  // Payments and Adjustment are card layouts now (one employee at a time).
-  assert.ok(stacked.length >= 2, `expected 2+ stackable tables, got ${stacked.length}`);
-  for(const label of ['Net pay', 'Paid hrs', 'Worked', 'Elapsed'])
+  // Payments and the dashboard's "on the clock now" are cards now; the weekly report stays a stackable table.
+  assert.ok(stacked.length >= 1, `expected a stackable table, got ${stacked.length}`);
+  for(const label of ['Net pay', 'Paid hrs', 'Worked'])
     assert.ok(js.includes(`data-label="${label}"`), label);
 });
 

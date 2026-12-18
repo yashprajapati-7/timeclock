@@ -74,6 +74,7 @@ The **Payments** tab lists every employee by name with what they are owed. Tap a
 
 - **Hours worked by week**: hours, pay, paid and still to pay for each week. Tap a week to see each day (clock-in, clock-out, break, hours).
 - **Earned / Paid / Owing**, the unpaid AC Pay / C Pay parts to tick and **Mark ticked paid**, **Record a payment** of any amount, and the paid weeks (tap a part to set it unpaid).
+- **Marked paid by mistake?** Press **Undo** on the message that appears (or the Undo button at the top), tap that part in Paid weeks to set it unpaid, or open its payment slip and press **Cancel this payment**: that removes the payment and its slip, and the weeks show as unpaid again (this can be undone too).
 - **Payment slips**: every time a payment is recorded (ticked, recorded or switched to Paid), a numbered **payment slip** is saved in the database. It keeps a copy of the hours by day, rates, pay for each week and what was paid by bank and cash, so it reads the same later even if rates or shifts change. Open it to view or **Print / Save PDF**. Staff see their own slips in My Portal → My Pay. Setting a payment unpaid (or removing it) removes its slip when none of its payments are left; Undo brings it back.
 
 Each employee is on one of three kinds of pay (Employees → Pay type):
@@ -100,7 +101,7 @@ Staff use **My Portal** on their phone. In the employee's details set a **Login 
 
 My Portal has four tabs:
 
-- **My Pay**: their remaining balance with total pay, paid to them and remaining (the overdue part too), **Last week** / **This week** or any week from the date box, and that week's timesheet: date, clock-in, clock-out, break and hours for each shift, total hours, then pay for the week, paid (with dates, bank or cash) and remaining. **My payment slips** lists every payment with its slip. **Request adjustment** asks to change one day's clock-in and clock-out (current times are filled in; a note is required). Nothing changes until an admin accepts it; their requests show below with Pending / Approved / Declined.
+- **My Pay**: their remaining balance with total pay, paid to them and remaining (the overdue part too), tabs **Last week** / **This week** / **Date range** (any From–To dates, up to 3 months), and the timesheet: date, clock-in, clock-out, break and hours for each shift, total hours, then for each week the pay, paid (with dates, bank or cash) and remaining; tap **How your pay is split** to see AC Pay and C Pay with the rent. **My payment slips** lists every payment with its slip. **Request adjustment** asks to change one day's clock-in and clock-out (current times are filled in; a note is required). Nothing changes until an admin accepts it; their requests show below with Pending / Approved / Declined.
 - **My Details**: their details, read only (ask the manager to change them).
 - **Request Leave**: leave type, start and end date and a note; their leave requests with status. The leave types are listed in one place, `src/shared/requests.js` (`LEAVE_TYPES`).
 - **My Rewards**: a placeholder, ready for points and rewards later.

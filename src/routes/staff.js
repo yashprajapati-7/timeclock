@@ -76,26 +76,47 @@ export function staffRoutes(ctx){
   });
 
   // One week's timesheet: paid hours per day (by clock-in day) and the shifts behind them.
-  r.get('/week', staff, (req, res) => {
-    const now = clock(), e = req.staff.emp, q = String(req.query.week ?? '');
-    const ws = /^\d{4}-\d{2}-\d{2}$/.test(q) ? startOfWeek(new Date(q + 'T00:00')) : startOfWeek(now);
-    if(Number.isNaN(+ws)) throw new HttpError(422, 'Week must be a date (YYYY-MM-DD)');
-    const a = +ws, b = +addDays(ws, 7);
+  // Days from..to (inclusive) with each shift's in, out, break and hours; and the pay of every week they touch.
+  const sheet = (e, from, to, now) => {
+    const a = +new Date(from + 'T00:00'), b = +new Date(addDaysYmd(to, 1) + 'T00:00');
     const shifts = listShifts(db, { from: a, to: b, empId: e.id }), st = getSettings(db);
     const calcs = calcAll({ settings: st, shifts }, now);
-    const days = Array.from({ length: 7 }, (_, i) => ({ day: ymd(addDays(ws, i)), hours: 0, shifts: [] }));
+    const days = [];
+    for(let d = from; d <= to; d = addDaysYmd(d, 1)) days.push({ day: d, hours: 0, shifts: [] });
     for(const sh of shifts){
       const d = days.find(x => x.day === ymd(sh.in)), c = calcs.get(sh.id);
+      if(!d) continue;
       d.hours += c.paid;
       d.shifts.push({ id: sh.id, in: sh.in, out: sh.out, paid: c.paid, breakMin: Math.round(c.ded),
         breaks: sh.breaks.map(x => ({ start: x.start, end: x.end })) });
     }
-    // Pay for this week: what it comes to, what was paid (and when) and what is left.
-    const w = payWeek(loadData(db), listPayments(db), e.id, ws, now);
-    const pay = { amount: w ? w.ac + w.c : 0, paid: w ? w.acPaid + w.cPaid : 0, left: w?.left ?? 0,
-      split: w?.row ? splitDetail(w.row, Number(st.tierHours) || 0) : null,
-      payments: (w?.payments ?? []).map(p => ({ paidOn: p.paidOn, method: p.method, amount: p.amount })) };
-    res.json({ week: ymd(ws), today: ymd(now), days, total: days.reduce((t, d) => t + d.hours, 0), pay });
+    // Pay for each week: what it comes to, what was paid (and when) and what is left.
+    const data = loadData(db), pays = listPayments(db), weeks = [];
+    for(let w0 = ymd(startOfWeek(new Date(from + 'T00:00'))); w0 <= to; w0 = addDaysYmd(w0, 7)){
+      const w = payWeek(data, pays, e.id, new Date(w0 + 'T00:00'), now);
+      weeks.push({ week: w0, amount: w ? w.ac + w.c : 0, paid: w ? w.acPaid + w.cPaid : 0, left: w?.left ?? 0,
+        split: w?.row ? splitDetail(w.row, Number(st.tierHours) || 0) : null,
+        payments: (w?.payments ?? []).map(p => ({ paidOn: p.paidOn, method: p.method, amount: p.amount })) });
+    }
+    return { from, to, today: ymd(now), days, total: days.reduce((t, d) => t + d.hours, 0), weeks };
+  };
+
+  // One week's timesheet (Mon–Sun of the given day) and its pay.
+  r.get('/week', staff, (req, res) => {
+    const now = clock(), q = String(req.query.week ?? '');
+    const ws = /^\d{4}-\d{2}-\d{2}$/.test(q) ? startOfWeek(new Date(q + 'T00:00')) : startOfWeek(now);
+    if(Number.isNaN(+ws)) throw new HttpError(422, 'Week must be a date (YYYY-MM-DD)');
+    const sh = sheet(req.staff.emp, ymd(ws), ymd(addDays(ws, 6)), now);
+    res.json({ week: sh.from, ...sh, pay: sh.weeks[0] });
+  });
+
+  // Any date range (up to 93 days): the same timesheet and the pay of each week in it.
+  r.get('/range', staff, (req, res) => {
+    const from = String(req.query.from ?? ''), to = String(req.query.to ?? ''), ok = x => /^\d{4}-\d{2}-\d{2}$/.test(x) && !Number.isNaN(+new Date(x + 'T00:00'));
+    if(!ok(from) || !ok(to)) throw new HttpError(422, 'Choose a start and end date');
+    if(to < from) throw new HttpError(422, 'The end date must be on or after the start date');
+    if(addDaysYmd(from, 92) < to) throw new HttpError(422, 'Choose up to 3 months at a time');
+    res.json(sheet(req.staff.emp, from, to, clock()));
   });
 
   // Own payment slips: the list, and one in full (only their own).

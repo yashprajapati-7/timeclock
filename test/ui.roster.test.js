@@ -52,7 +52,7 @@ test('dashboard has no hours charts; no Adjustment or Audit Log tab', () => {
 test('payments: every employee as a card, tick the ones paid, record a payment; My Portal', () => {
   assert.ok(!js.includes('data-change="payEmp"'), 'no employee dropdown on Payments');
   has('data-act="payOpen"'); has('data-submit="payTicked"'); has('data-submit="payRecord"');
-  has('data-act="payWeekDays"'); has('data-act="slipOpen"'); has('data-act="staffSlip"'); has('data-act="slipPrint"'); has('/api/staff/slips'); has('Payment slips'); has('data-act="copyPortal"'); has('data-act="copyInvite"'); has('<th>Break</th>'); has('Remaining balance');
+  has('data-act="payWeekDays"'); has('data-act="slipOpen"'); has('data-act="staffSlip"'); has('data-act="slipPrint"'); has('/api/staff/slips'); has('Payment slips'); has('data-act="copyPortal"'); has('data-act="copyInvite"'); has('<th>Break</th>'); has('Remaining balance'); has('data-act="staffRangeTab"'); has('/api/staff/range'); has('data-act="slipCancel"'); has('data-act="onClockOpen"');
   has('/api/admin/payments/mark-many');
   has('Owed to staff');
   has("'AC Pay'"); has("'C Pay'");

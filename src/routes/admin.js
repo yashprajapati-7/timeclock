@@ -261,6 +261,18 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
     res.json({ ok: true });
   });
 
+  // Cancel a payment recorded by mistake: removes every payment on this slip and the slip (Undo brings them back).
+  r.post('/slips/:id/cancel', (req, res) => {
+    const sl = mustGet(R.getSlip, req.params.id, 'Payment slip');
+    const rows = db.all('SELECT id FROM payments WHERE slip_id = ?', sl.id);
+    change(req, 'Cancel payment', touch => {
+      for(const p of rows){ touch('payments', p.id); R.deletePayment(db, p.id); }
+      touch('pay_slips', sl.id); R.deleteSlip(db, sl.id);
+      return `${sl.data.name}: slip ${sl.id}, ${money(sl.total, sl.data.currency)} paid ${sl.paidOn} cancelled`;
+    });
+    res.json({ ok: true, removed: rows.length });
+  });
+
   // One payment slip in full (the list in /state has only the summary).
   r.get('/slips/:id', (req, res) => res.json(mustGet(R.getSlip, req.params.id, 'Payment slip')));
 

@@ -129,3 +129,35 @@ test('My Portal week: in, out, break and hours per shift, the week pay, paid and
   assert.equal(r.status, 302);
   assert.equal(r.headers.location, '/#me');
 });
+
+test('My Portal date range: days, shifts and the pay of each week in it; bad ranges are refused', async () => {
+  const { s } = await setup();
+  const r = (await s.get('/api/staff/range?from=2026-10-19&to=2026-10-27')).body;
+  assert.equal(r.days.length, 9);
+  assert.equal(r.days[0].shifts[0].paid, 8);
+  assert.equal(r.total, 16 + 3.75);
+  assert.deepEqual(r.weeks.map(w => [w.week, w.amount]), [['2026-10-19', 400], ['2026-10-26', 3.75 * 25]]);
+  assert.equal((await s.get('/api/staff/range?from=2026-10-27&to=2026-10-19')).status, 422);
+  assert.equal((await s.get('/api/staff/range?from=2026-01-01&to=2026-10-19')).status, 422, 'up to 3 months');
+  assert.equal((await s.get('/api/staff/range?from=x&to=2026-10-19')).status, 422);
+  assert.equal((await request((await makeTestApp()).app).get('/api/staff/range?from=2026-10-19&to=2026-10-20')).status, 401);
+  const w = (await s.get('/api/staff/week?week=2026-10-28')).body;
+  assert.equal(w.week, WEEK);
+  assert.equal(w.pay.amount, 3.75 * 25);
+});
+
+test('cancel a payment marked paid by mistake: its payments and slip go, undo brings them back', async () => {
+  const { a, ann } = await setup();
+  const r = await a.post('/api/admin/payments/mark-many').send({ empId: ann, paidOn: '2026-10-30',
+    items: [{ week: '2026-10-19', method: 'bank' }, { week: WEEK, method: 'bank' }] });
+  const c = await a.post(`/api/admin/slips/${r.body.slipId}/cancel`).type('json');
+  assert.equal(c.body.removed, 2);
+  let st = await state(a);
+  assert.equal(st.payments.length, 0);
+  assert.equal(st.slips.length, 0);
+  assert.equal((await a.post('/api/admin/undo').type('json')).body.undone, 'Cancel payment');
+  st = await state(a);
+  assert.equal(st.payments.length, 2);
+  assert.equal(st.slips.length, 1);
+  assert.equal((await a.post('/api/admin/slips/999/cancel').type('json')).status, 404);
+});
