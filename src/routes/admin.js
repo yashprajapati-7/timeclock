@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { HttpError, ValidationError } from '../errors.js';
 import * as R from '../repo.js';
-import { validatePin, validateEmployee, validateShift, validateSettings, validateAdjustment, validatePayment, validateStaffPassword, validateReason } from '../validate.js';
+import { validatePin, validateEmployee, validateShift, validateSettings, validateAdjustment, validatePayment, validateStaffPassword, validateReason, normalizeIp } from '../validate.js';
 import { leaveLabel } from '../shared/requests.js';
 import { hashPin } from '../auth/hash.js';
 import { destroyStaffSessionsFor } from '../auth/sessions.js';
@@ -30,6 +30,9 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
       adjustRequests: R.listAdjustRequests(db), leaveRequests: R.listLeaveRequests(db),
       mailConfigured: !!mailer?.configured });
   });
+
+  // This browser's internet address as the server sees it (to approve it for clock-in).
+  r.get('/my-ip', (req, res) => res.json({ ip: normalizeIp(req.ip) }));
 
   r.get('/audit', (req, res) => {
     res.json(R.listAudit(db, { q: String(req.query.q ?? ''), limit: clamp(Math.trunc(Number(req.query.limit)) || 300, 1, 5000) }));

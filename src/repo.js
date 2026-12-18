@@ -15,7 +15,8 @@ export const DEFAULT_SETTINGS = {
   roundGraceMin: 6,         // …within ±6 min of the rostered time
   roundStepMin: 15,         // otherwise round in 15-minute steps
   roundFrom: null,          // Monday from which rounding applies; null = not yet in effect (past weeks never re-priced)
-  payTrackFrom: null,       // Monday from which unpaid weeks count as overdue; null = first week with a payment (pay.js payTrackFrom)
+  payTrackFrom: null,
+  kioskIps: [],             // internet addresses the clock may be used from; [] = any       // Monday from which unpaid weeks count as overdue; null = first week with a payment (pay.js payTrackFrom)
 };
 // Settings that may leave the server; adminPinHash never does.
 export const PUBLIC_SETTINGS = Object.keys(DEFAULT_SETTINGS);

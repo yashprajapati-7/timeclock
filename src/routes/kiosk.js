@@ -4,6 +4,7 @@ import { getSettings, findEmployeeByPin, addAudit, loadData } from '../repo.js';
 import { punch } from '../punch.js';
 import { week, calcAll } from '../shared/pay.js';
 import { startOfWeek, ymd } from '../shared/format.js';
+import { normalizeIp } from '../validate.js';
 
 export function kioskRoutes({ db, clock, lockouts }){
   const r = Router();
@@ -14,13 +15,20 @@ export function kioskRoutes({ db, clock, lockouts }){
     const onBreak = open.filter(s => s.onBreak).length;
     res.json({
       company: st.company, theme: st.theme, currency: st.currency, tierHours: st.tierHours, kioskIdleSec: st.kioskIdleSec,
-      hasEmployees: !!db.get('SELECT 1 x FROM employees LIMIT 1'),
+      hasEmployees: !!db.get('SELECT 1 x FROM employees LIMIT 1'), allowedHere: allowedHere(req),
       onShift: open.length - onBreak, onBreak,
     });
   });
 
+  // Clocking in only works from the approved internet addresses (Settings → Clock-in locations); none set = anywhere.
+  const allowedHere = req => { const ips = getSettings(db).kioskIps || []; return !ips.length || ips.includes(normalizeIp(req.ip)); };
+
   // Resolves the code to an active employee, applying the per-IP keypad lockout.
   function identify(req, res){
+    if(!allowedHere(req)){
+      res.status(403).json({ error: 'Clock-in is only allowed at work. This device is not on an approved network.' });
+      return null;
+    }
     const ip = req.ip, lock = lockouts.kiosk.check(ip);
     if(lock.locked){ res.status(429).json({ error: 'Too many attempts', retryAfter: lock.retryAfterSec }); return null; }
     const emp = findEmployeeByPin(db, String(req.body?.pin ?? ''));

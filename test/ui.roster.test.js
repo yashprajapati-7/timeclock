@@ -44,11 +44,9 @@ test('report: Gross removed, salary and late shown, payslips not emailed', () =>
   for(const s of ['/api/admin/payslips/email', 'data-act="emailAll"', 'data-act="emailPayslip"']) assert.ok(!js.includes(s), `removed: ${s}`);
 });
 
-test('dashboard has no hours charts; Adjustment tab is one employee × 7 days, no timeline', () => {
-  for(const s of ['Paid hours by day', 'Paid hours by employee', 'function barChart', 'function timeline']) assert.ok(!js.includes(s), `removed: ${s}`);
-  has("['shifts','Adjustment']");
-  has('data-act="addShiftDay"');
-  has('Choose employee…');
+test('dashboard has no hours charts; no Adjustment or Audit Log tab', () => {
+  for(const s of ['Paid hours by day', 'Paid hours by employee', 'function barChart', 'function timeline',
+    "['shifts','Adjustment']", "['audit','Audit Log']", 'data-act="addShiftDay"', 'data-submit="shiftSave"']) assert.ok(!js.includes(s), `removed: ${s}`);
 });
 
 test('payments: every employee as a card, tick the ones paid, record a payment; My Portal', () => {
@@ -77,9 +75,8 @@ test('shifts, dashboard, settings, kiosk', () => {
   has('Coming up');
   has('Pay.upcoming(');
   assert.ok(!js.includes('<h3>Alerts'), 'dashboard alerts panel removed');
-  has('name="roundFrom"');
-  assert.ok(!js.includes('name="roundGraceMin"'), 'no roster grace setting');
-  has('Round clock in/out to nearest 5 min');
+  for(const s of ['name="roundFrom"', 'name="roundGraceMin"', 'name="breakRoundFrom"', 'Round clock in/out']) assert.ok(!js.includes(s), `no rounding setting: ${s}`);
+  has('name="kioskIps"'); has('/api/admin/my-ip');
   has('Rostered today');
 });
 

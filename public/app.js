@@ -6,7 +6,7 @@
   - Views: render functions returning auto-escaped `html` templates.
   - Actions / Forms / Changes / Inputs: one delegated listener per event type (data-act, data-submit, …).
 */
-import { H, MIN, DAYS, pad, num, clamp, trunc, ymd, toLocalInput, fromLocalInput, fmtTime, fmtDay, fmtStamp,
+import { MIN, DAYS, pad, num, clamp, trunc, ymd, fmtTime, fmtDay, fmtStamp,
   fmtHM, fmtMin, fmtElapsed, money as fmtMoney, startOfWeek, addDays, addDaysYmd, fmtWeek, csvBuild, parseShortTime, rosterLabel } from '/shared/format.js';
 import * as Pay from '/shared/pay.js';
 import { LEAVE_TYPES, leaveLabel, STATUS_LABEL, ADJUST_BACK_DAYS } from '/shared/requests.js';
@@ -119,7 +119,7 @@ const Modal = (() => {
 
 // ---------- UI state ----------
 const app = $('#app');
-const ui = { payQuery: '', payOpen: null, reqKind: 'adjust', reqFilter: 'pending', rosterDraft: {}, view: 'kiosk', tab: 'dashboard', weekStart: startOfWeek(new Date()), shiftFilter: '', empQuery: '', auditQuery: '', auditRows: [], sort: { k: 'name', dir: 1 } };
+const ui = { payQuery: '', payOpen: null, reqKind: 'adjust', reqFilter: 'pending', rosterDraft: {}, view: 'kiosk', tab: 'dashboard', weekStart: startOfWeek(new Date()), empQuery: '', sort: { k: 'name', dir: 1 } };
 
 function applyTheme(){ document.documentElement.dataset.theme = 'light'; }   // one light theme everywhere
 function render(){ applyTheme(); ui.view === 'kiosk' ? Kiosk.render() : ui.view === 'staff' ? Staff.render() : Admin.render(); }
@@ -156,7 +156,7 @@ const Kiosk = {
     const n = new Date(now), info = Kiosk.info;
     c.textContent = `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`;
     $('#dt').textContent = n.toLocaleDateString([], {weekday:'long', day:'numeric', month:'long', year:'numeric'});
-    $('#onnow').textContent = !info ? 'Connecting…' : info.hasEmployees
+    $('#onnow').textContent = !info ? 'Connecting…' : info.allowedHere === false ? 'CLOCK-IN ONLY AT WORK · this network is not approved' : info.hasEmployees
       ? `ON SHIFT: ${info.onShift}  ·  ON BREAK: ${info.onBreak}`
       : 'No staff added yet';
     if(Kiosk.lockUntil && now >= Kiosk.lockUntil){ Kiosk.lockUntil = 0; if(!Kiosk.current) Kiosk.renderPad(); }
@@ -416,7 +416,7 @@ const initials = name => String(name ?? '').trim().split(/\s+/).filter(Boolean).
 // ---------- Admin ----------
 const Admin = {
   lastActive: 0, refreshedAt: 0, lockUntil: 0,
-  tabs: [['dashboard','Dashboard'],['roster','Roster'],['report','Weekly Report'],['shifts','Adjustment'],['employees','Employees'],['payments','Payments'],['requests','Requests'],['audit','Audit Log'],['settings','Settings']],
+  tabs: [['dashboard','Dashboard'],['roster','Roster'],['report','Weekly Report'],['employees','Employees'],['payments','Payments'],['requests','Requests'],['settings','Settings']],
   // Line icons (Lucide, ISC licence) shown above each tab name.
   icons: {
     dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
@@ -463,6 +463,11 @@ const Admin = {
     if(now - Admin.lastActive > Math.max(1, num(db()?.settings.adminTimeoutMin) || 5) * MIN){ Admin.logout('Admin session locked after inactivity'); return; }
     if(ui.tab === 'dashboard' && now - Admin.refreshedAt > 30000) Admin.refresh();
   },
+  myIp: null,
+  async showMyIp(){
+    try{ Admin.myIp = (await api.get('/api/admin/my-ip')).ip; }catch{ return; }
+    const el = $('#myIp'); if(el) el.textContent = `This device: ${Admin.myIp}`;
+  },
   render(){
     if(!db()) return;
     const s = db(), undoLabel = RemoteStore.undoLabel;
@@ -481,10 +486,6 @@ const Admin = {
     const on = $('.tabs .on'), bar = on?.parentElement;
     if(bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
     tickLive();
-  },
-  async loadAudit(){
-    try{ ui.auditRows = await api.get(`/api/admin/audit?limit=300&q=${encodeURIComponent(ui.auditQuery.trim())}`); }catch{ ui.auditRows = []; }
-    const body = $('#auditRows'); if(body) body.innerHTML = Views.auditRows();
   }
 };
 
@@ -500,12 +501,6 @@ function weekNav(){
     <button class="sm" data-act="weekToday">This week</button>
     <input type="date" style="width:auto" value="${ymd(ui.weekStart)}" data-change="weekPick" aria-label="Jump to week">
   </div>`;
-}
-function breakRow(b){
-  return html`<div class="grid dyn">
-    <div><label>Break start</label><input type="datetime-local" name="bs" value="${toLocalInput(b?.start)}"></div>
-    <div><label>Break end</label><input type="datetime-local" name="be" value="${toLocalInput(b?.end)}"></div>
-    <button type="button" class="sm" data-act="removeRow" aria-label="Remove break">✕</button></div>`;
 }
 function ruleRow(r){
   return html`<div class="grid dyn rule" style="max-width:520px">
@@ -602,12 +597,6 @@ const fixedItemsFrom = fd => {
   return types.map((type, i) => ({ type, label: labels[i], amount: amounts[i], from: ymd(startOfWeek(new Date(froms[i] + 'T00:00'))), to: tos[i] || null }))
     .filter(f => f.label || f.amount);
 };
-
-// Paid in–out times (clock times rounded to the nearest 5 min once rounding has started).
-function paidTimes(sh, c){
-  if(!c) return '';
-  return html`${fmtTime(c.paidIn)}–${sh.out ? fmtTime(c.paidOut) : '…'}`;
-}
 
 // One part of a pay week (AC Pay = bank, C Pay = cash) as a chip: tap to switch Paid ⇄ Unpaid.
 function payChip(w, method, empId){
@@ -711,7 +700,7 @@ const Views = {
           <th>First ${tier}h</th><th>After ${tier}h</th><th>Salary</th><th>+ Allow.</th><th>− Deduct.</th>${th('net', 'Net pay')}<th class="toggle"></th><th class="noprint"></th></tr></thead>
         <tbody>
         ${rows.length ? rows.map(r => html`<tr class="fold">
-          <td class="l head"><a href="#" class="lnk" style="color:inherit;font-weight:700" data-act="showShifts" data-id="${r.e.id}">${r.e.name}</a>${r.open ? html` <span class="tag b">ON</span>` : ''}${r.late ? html` <span class="tag late" title="${r.lateMin} min late in total">LATE×${r.late}</span>` : ''}</td>
+          <td class="l head"><b>${r.e.name}</b>${r.open ? html` <span class="tag b">ON</span>` : ''}${r.late ? html` <span class="tag late" title="${r.lateMin} min late in total">LATE×${r.late}</span>` : ''}</td>
           ${ui.showDays ? r.days.map((d, i) => html`<td class="d" data-label="${DAYS[i]}">${d ? fmtHM(d) : html`<span class="muted">–</span>`}</td>`)
             : html`<td class="d hide-sm" data-label="Week">${r.days.filter(Boolean).length} day${r.days.filter(Boolean).length === 1 ? '' : 's'}</td>`}
           <td data-label="Worked">${fmtHM(r.total)}</td><td data-label="Break">${fmtMin(r.ded)}</td><td data-label="Paid hrs"><b>${fmtHM(r.paid)}</b><br class="hide-sm"><small class="hide-sm">${r.paid.toFixed(2)}h</small></td>
@@ -838,37 +827,6 @@ const Views = {
     </div>`;
   },
 
-  // Adjustment: pick one employee, then fix their 7 days for the week.
-  shifts(){
-    const s = db(), now = Date.now(), emp = ui.shiftFilter && empById(ui.shiftFilter);
-    const picker = html`<div class="row"><select style="max-width:360px" data-change="shiftFilter" aria-label="Choose employee">
-        <option value="">Choose employee…</option>
-        ${[...s.employees].sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name))
-          .map(e => html`<option value="${e.id}" ${ui.shiftFilter === e.id ? 'selected' : ''}>${e.name}${e.active === false ? ' (inactive)' : ''}</option>`)}
-      </select></div>`;
-    if(!emp) return picker;
-    const a = +ui.weekStart, b = +addDays(ui.weekStart, 7);
-    const list = s.shifts.filter(x => x.empId === emp.id && x.in >= a && x.in < b).sort((x, y) => x.in - y.in);
-    const calcs = Pay.calcAll(s, now, { from: a, to: b });
-    const total = list.reduce((t, x) => t + calcs.get(x.id).paid, 0), today = ymd(now);
-    return html`${picker}${weekNav()}
-      <div class="days">${DAYS.map((dn, i) => {
-        const day = ymd(addDays(ui.weekStart, i)), mine = list.filter(x => ymd(x.in) === day);
-        const roster = (s.roster[`${day}|${emp.id}`] || []).map(rosterLabel).join(' · ');
-        return html`<div class="day ${day === today ? 'today' : ''}">
-          <div class="dhead"><b>${dn} ${day.slice(8)}/${day.slice(5, 7)}</b>${roster ? html` <small class="muted">rostered ${roster}</small>` : ''}
-            <span class="dpaid">${mine.length ? fmtHM(mine.reduce((t, x) => t + calcs.get(x.id).paid, 0)) : ''}</span>
-            <button class="sm" data-act="addShiftDay" data-day="${day}">+ Add</button></div>
-          ${mine.length ? mine.map(sh => { const c = calcs.get(sh.id); return html`<div class="dshift">
-            <span><b>${fmtTime(sh.in)}–${sh.out ? fmtTime(sh.out) : html`<span class="tag b">ON CLOCK</span>`}</b>
-              · break ${fmtMin(c.ded)} · paid <b>${fmtHM(c.paid)}</b><br><small>Paid times ${paidTimes(sh, c)}</small></span>
-            <span class="row tight"><button class="sm" data-act="editShift" data-id="${sh.id}">Edit</button><button class="sm" data-act="delShift" data-id="${sh.id}" aria-label="Delete shift">✕</button></span></div>`; })
-          : html`<div class="dshift muted">No shift</div>`}
-        </div>`;
-      })}</div>
-      <p><b>Week total paid: ${fmtHM(total)}</b></p>`;
-  },
-
   employees(){
     return html`<div class="row">
         <button class="inv" data-act="addEmp">+ Add employee</button>
@@ -896,22 +854,6 @@ const Views = {
       <td>${pay(e)}</td>
       <td class="l">${e.active === false ? html`<span class="tag">INACTIVE</span>` : html`<span class="tag b">ACTIVE</span>`}</td></tr>`)}`;
   },
-  audit(){
-    return html`<div class="row">
-        <input type="search" placeholder="Search log…" value="${ui.auditQuery}" data-input="auditSearch" style="max-width:320px" aria-label="Search audit log">
-        <button class="sm" data-act="exportAudit">Export CSV</button>
-      </div>
-      <div class="tablewrap"><table class="stack">
-        <thead><tr><th class="l">When</th><th class="l">Who</th><th class="l">Action</th><th class="l">Detail</th></tr></thead>
-        <tbody id="auditRows">${Views.auditRows()}</tbody>
-      </table></div>`;
-  },
-  auditRows(){
-    const list = ui.auditRows;
-    if(!list.length) return html`<tr><td class="l" colspan="4"><span class="muted">${ui.auditQuery.trim() ? 'No matches.' : 'Nothing logged yet.'}</span></td></tr>`;
-    return html`${list.map(a => html`<tr><td class="l" data-label="When">${fmtStamp(a.ts)}</td><td class="l" data-label="Who">${a.actor}</td><td class="l" data-label="Action"><b>${a.action}</b></td><td class="l wrap-text" data-label="Detail">${a.detail}</td></tr>`)}`;
-  },
-
   settings(){
     const st = db().settings;
     const opt = (v, cur, label) => html`<option value="${v}" ${cur === v ? 'selected' : ''}>${label}</option>`;
@@ -930,13 +872,13 @@ const Views = {
             ${opt('policy', st.breakMode, 'Always the break by rule')}
             ${opt('actual', st.breakMode, 'Only the actual break taken (clocked)')}
           </select>
-          <label for="sBrFrom">Break rounding (nearest 5 min) starts (Monday)</label>
-          <input id="sBrFrom" name="breakRoundFrom" type="date" value="${st.breakRoundFrom ?? ''}" style="max-width:220px">
         </div>
-        <div class="section"><h3>Pay rules (clock times)</h3><div class="grid">
-          <div><label for="sRound">Round clock in/out to nearest 5 min</label><select id="sRound" name="rounding"><option value="1">On</option><option value="0" ${st.rounding === false ? 'selected' : ''}>Off (pay exact times)</option></select></div>
-          <div><label for="sFrom">Rounding starts (Monday)</label><input id="sFrom" name="roundFrom" type="date" value="${st.roundFrom ?? ''}" placeholder="${ymd(addDays(startOfWeek(new Date()), 7))}"></div>
-        </div></div>
+        <div class="section"><h3>Clock-in locations</h3>
+          <p class="muted" style="margin-top:0">Staff can clock in only from these internet (IP) addresses, for example the shop's Wi-Fi. Leave empty to allow anywhere. One per line.</p>
+          <label for="sIps">Allowed IP addresses</label>
+          <textarea id="sIps" name="kioskIps" rows="3" spellcheck="false" placeholder="e.g. 203.0.113.25">${(st.kioskIps || []).join('\n')}</textarea>
+          <div class="row" style="margin-top:10px"><span class="muted" id="myIp">This device: ${Admin.myIp ?? '…'}</span><button type="button" class="sm" data-act="addMyIp">+ Add this device's address</button></div>
+        </div>
         <div class="section"><h3>Payments</h3><div class="grid">
           <div><label for="sPayFrom">Overdue counted from (Monday)</label><input id="sPayFrom" name="payTrackFrom" type="date" value="${st.payTrackFrom ?? ''}"></div>
         </div></div>
@@ -1014,31 +956,6 @@ const Dialogs = {
       <div class="checklist">${staff.map(e => html`<label class="check"><input type="checkbox" name="emp" value="${e.id}"> ${e.name}</label>`)}</div>
       <div class="row"><button class="inv" type="submit">Copy</button><button type="button" data-act="modalCancel">Cancel</button></div></form>`);
   },
-  shift(id, day){
-    const s = db();
-    if(!s.employees.length) return Toast.show('Add an employee first', {ms:2000});
-    const sh = id ? s.shifts.find(x => x.id === id) : null;
-    if(id && !sh) return;
-    const sel = sh ? sh.empId : ui.shiftFilter, c = sh ? Pay.calcAll(s, Date.now()).get(sh.id) : null;
-    // A new shift on a day starts from that day's rostered times (else 9:00, no finish).
-    const ros = !sh && day ? (s.roster[`${day}|${sel}`] || []).find(e => e.start && e.end) : null;
-    const span = ros ? Pay.rosterSpan(ros, day) : null;
-    const defIn = span ? span.S : day ? new Date(day + 'T09:00').getTime() : +ui.weekStart + 9 * H;
-    Modal.open(html`<form data-submit="shiftSave" data-id="${id || ''}">
-      <h2 id="modalTitle">${sh ? 'Edit' : 'Add'} shift</h2>
-      <div class="grid one"><div><label for="fEmp">Employee</label><select id="fEmp" name="empId">
-        ${s.employees.map(e => html`<option value="${e.id}" ${sel === e.id ? 'selected' : ''}>${e.name}${e.active === false ? ' (inactive)' : ''}</option>`)}</select></div></div>
-      <div class="grid two">
-        <div><label for="fIn">Clock in</label><input type="datetime-local" id="fIn" name="in" value="${toLocalInput(sh ? sh.in : defIn)}" required></div>
-        <div><label for="fOut">Clock out <small>(optional)</small></label><input type="datetime-local" id="fOut" name="out" value="${toLocalInput(sh ? sh.out : span?.E)}"></div>
-      </div>
-      <div id="brows">${(sh?.breaks || []).map(b => breakRow(b))}</div>
-      <div class="row"><button type="button" class="sm" data-act="addBreakRow">+ Add break</button></div>
-      ${c ? html`<p class="muted">${c.roster ? html`Rostered ${c.roster.type} ${c.roster.start}–${c.roster.end} · paid ${paidTimes(sh, c)}<br>` : ''}Worked ${fmtHM(c.total)} − deducted ${fmtMin(c.ded)} = paid <b>${fmtHM(c.paid)}</b></p>` : ''}
-      <div class="row"><button class="inv" type="submit">Save</button><button type="button" data-act="modalCancel">Cancel</button>
-        ${sh ? html`<button type="button" data-act="delShift" data-id="${sh.id}">Delete</button>` : ''}</div>
-    </form>`);
-  },
   empNew(){
     Modal.open(html`<form data-submit="empAdd" data-pay="hourly"><h2 id="modalTitle">Add employee</h2>
       ${empFields({})}
@@ -1050,7 +967,7 @@ const Dialogs = {
     const e = empById(id); if(!e) return;
     const paid = Pay.week(db(), startOfWeek(new Date())).find(r => r.e.id === id)?.paid ?? 0;
     Modal.open(html`<form data-submit="empSave" data-id="${id}" data-pay="${e.payType || 'hourly'}"><h2 id="modalTitle">${e.name}</h2>
-      <p class="muted" style="margin-top:0">Paid this week <b>${fmtHM(paid)}</b> · <a href="#" class="lnk" data-act="empShifts" data-id="${id}">Adjustment</a></p>
+      <p class="muted" style="margin-top:0">Paid this week <b>${fmtHM(paid)}</b></p>
       ${empFields(e, 'm')}
       <div class="grid one"><div><label for="mAct">Status</label><select id="mAct" name="active"><option value="1">Active</option><option value="0" ${e.active === false ? 'selected' : ''}>Inactive (cannot clock in)</option></select></div></div>
       <h3 style="margin:8px 0">Fixed weekly allowances & deductions</h3>
@@ -1132,8 +1049,8 @@ const Actions = {
   print: () => window.print(),
   tab: d => {
     Modal.close(false); ui.tab = d.k; Admin.render();
-    if(d.k === 'audit') Admin.loadAudit();
     if(d.k === 'dashboard') Admin.refresh();
+    if(d.k === 'settings') Admin.showMyIp();
   },
   week: d => { ui.weekStart = addDays(ui.weekStart, 7 * +d.k); Admin.render(); },
   weekToday: () => { ui.weekStart = startOfWeek(new Date()); Admin.render(); },
@@ -1143,8 +1060,6 @@ const Actions = {
   },
   toggleDays: () => { ui.showDays = !ui.showDays; Admin.render(); },
   sort: d => { ui.sort = { k: d.k, dir: ui.sort.k === d.k ? -ui.sort.dir : (d.k === 'name' ? 1 : -1) }; Admin.render(); },
-  showShifts: (d, el, ev) => { ev.preventDefault(); ui.shiftFilter = d.id; ui.tab = 'shifts'; Admin.render(); },
-  empShifts: (d, el, ev) => { Modal.close(false); Actions.showShifts(d, el, ev); },
   undo: async () => {
     try{
       const r = await api.post('/api/admin/undo');
@@ -1155,6 +1070,12 @@ const Actions = {
   adjust: d => Dialogs.adjust(d.id),
   delAdj: async d => {
     if(await RemoteStore.call('del', `/api/admin/adjustments/${d.id}`)) Dialogs.adjust(d.emp);
+  },
+  addMyIp: () => {
+    const box = $('#sIps'); if(!box || !Admin.myIp) return;
+    const list = box.value.split(/[\s,]+/).filter(Boolean);
+    if(!list.includes(Admin.myIp)) box.value = [...list, Admin.myIp].join('\n');
+    Toast.show('Added. Press Save settings to keep it.', {ms:2500});
   },
   payOpen: d => {
     ui.payOpen = ui.payOpen === d.id ? null : d.id; Admin.render();
@@ -1182,23 +1103,13 @@ const Actions = {
   payslipsAll: () => downloadFile(`/api/admin/export/payslips.pdf?${weekParam()}&emp=all`),
   exportXlsx: () => downloadFile(`/api/admin/export/payroll.xlsx?${weekParam()}`),
   exportPdf: () => downloadFile(`/api/admin/export/payroll.pdf?${weekParam()}`),
-  exportAudit: () => downloadFile('/api/admin/export/audit.csv'),
   backup: () => downloadFile('/api/admin/backup'),
-  addShift: () => Dialogs.shift(),
-  addShiftDay: d => Dialogs.shift(null, d.day),
-  editShift: d => Dialogs.shift(d.id),
-  delShift: async d => {
-    const sh = db().shifts.find(x => x.id === d.id); if(!sh) return;
-    if(!await Modal.confirm(`Delete the shift for ${empName(sh.empId)} · ${fmtDay(sh.in)} ${fmtTime(sh.in)}?`, { title: 'Delete shift', ok: 'Delete' })) return;
-    if(await RemoteStore.call('del', `/api/admin/shifts/${d.id}`)) undoToast('Shift deleted');
-  },
   forceOut: async d => {
     const sh = db().shifts.find(x => x.id === d.id); if(!sh) return;
     const name = empName(sh.empId);
     if(!await Modal.confirm(`Clock ${name} out now? Any open break will be ended.`, { title: 'Force clock-out', ok: 'Clock out' })) return;
     if(await RemoteStore.call('post', `/api/admin/shifts/${d.id}/clock-out`)) undoToast(`${name} clocked out`);
   },
-  addBreakRow: () => $('#brows').insertAdjacentHTML('beforeend', breakRow()),
   addRule: () => $('#rules').insertAdjacentHTML('beforeend', ruleRow({ h: '', m: '' })),
   removeRow: (d, el) => el.closest('.dyn').remove(),
   editEmp: d => Dialogs.emp(d.id),
@@ -1246,7 +1157,6 @@ const Changes = {
   payType: el => { el.closest('form').dataset.pay = el.value; },
 
   weekPick: el => { if(el.value){ ui.weekStart = startOfWeek(new Date(el.value + 'T00:00')); Admin.render(); } },
-  shiftFilter: el => { ui.shiftFilter = el.value; Admin.render(); },
   staffWeekPick: el => { if(el.value) Staff.loadWeek(el.value); },
   staffAdjDay: el => { if(el.value) Staff.adjDay(el.value); },
   staffAdjShift: el => Staff.adjShift(el.value),
@@ -1266,11 +1176,9 @@ const Changes = {
   }
 };
 
-let auditT;
 const Inputs = {
   paySearch: el => { ui.payQuery = el.value; const box = $('#payList'); if(box) box.innerHTML = Views.payList(); },
   empSearch: el => { ui.empQuery = el.value; $('#empRows').innerHTML = Views.empRows(); },
-  auditSearch: el => { ui.auditQuery = el.value; clearTimeout(auditT); auditT = setTimeout(Admin.loadAudit, 250); }
 };
 
 const Forms = {
@@ -1359,21 +1267,6 @@ const Forms = {
     const r = await RemoteStore.call('post', '/api/admin/roster/copy-week', { week: form.dataset.week, empIds });
     if(r){ Modal.close(true); undoToast(`${empIds.length} employee${empIds.length === 1 ? '' : 's'} copied to next week`); }
   },
-  shiftSave: async (fd, form) => {
-    const id = form.dataset.id || null, empId = fd.get('empId');
-    const tin = fromLocalInput(fd.get('in')), tout = fromLocalInput(fd.get('out'));
-    if(!tin) return Toast.show('Clock-in time is required', {ms:2000});
-    if(tout && tout <= tin) return Toast.show('Clock-out must be after clock-in', {ms:2000});
-    const bs = fd.getAll('bs'), be = fd.getAll('be'), breaks = [];
-    for(let i = 0; i < bs.length; i++){
-      const start = fromLocalInput(bs[i]), end = fromLocalInput(be[i]);
-      if(start) breaks.push({ start, end });
-    }
-    // The server re-validates everything (inside shift, no overlaps, no clash) and answers 422 with the reason.
-    const body = { empId, in: tin, out: tout, breaks };
-    const ok = id ? await RemoteStore.call('put', `/api/admin/shifts/${id}`, body) : await RemoteStore.call('post', '/api/admin/shifts', body);
-    if(ok){ Modal.close(true); undoToast('Shift saved'); }
-  },
   empAdd: async (fd, form) => {
     const body = empBody(fd), err = body.name ? validPin(body.pin) : 'Enter a name';
     if(err) return Toast.show(err, {ms:2200});
@@ -1393,7 +1286,7 @@ const Forms = {
     const breakRules = fd.getAll('rh').map((h, i) => ({ h: num(h), m: num(rm[i]) }));
     const body = { company: fd.get('company'), currency: fd.get('currency'), tierHours: fd.get('tierHours'),
       breakMode: fd.get('breakMode'), breakRules, kioskIdleSec: fd.get('kioskIdleSec'), adminTimeoutMin: fd.get('adminTimeoutMin'), maxShiftHours: fd.get('maxShiftHours'),
-      rounding: fd.get('rounding') === '1', roundFrom: fd.get('roundFrom') || null, payTrackFrom: fd.get('payTrackFrom') || null, breakRoundFrom: fd.get('breakRoundFrom') || null };
+      payTrackFrom: fd.get('payTrackFrom') || null, kioskIps: String(fd.get('kioskIps') ?? '').split(/[\s,]+/).filter(Boolean) };
     if(await RemoteStore.call('put', '/api/admin/settings', body)) Toast.show('Settings saved', { ms: 1500, action: { label: 'Undo', act: 'undo' } });
   },
   pinChange: async (fd, form) => {

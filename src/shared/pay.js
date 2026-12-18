@@ -30,7 +30,11 @@ export function rosterSpan(entry, day){
 // are each rounded to the nearest 5 minutes (9:07 → 9:05, 9:08 → 9:10; 2.5 min rounds up). Raw punches never change.
 export const ROUND_MIN = 5;
 export const roundTime = t => Math.round(t / (ROUND_MIN * MIN)) * ROUND_MIN * MIN;
-const roundingOn = (sh, st) => st.rounding !== false && !!st.roundFrom && sh.in >= atLocal(st.roundFrom, '00:00');
+// From this Monday on, clock-in, clock-out and breaks count to the exact minute: nothing is rounded.
+// Earlier shifts keep the rounding they were paid with, so past pay and payments do not change.
+export const EXACT_FROM = '2026-12-14';
+const exactTimes = sh => ymd(sh.in) >= EXACT_FROM;
+const roundingOn = (sh, st) => !exactTimes(sh) && st.rounding !== false && !!st.roundFrom && sh.in >= atLocal(st.roundFrom, '00:00');
 
 // Paid in/out for one shift (rounding off or before "Rounding starts" → actual times).
 export function paidSpan(sh, st, now = Date.now()){
@@ -57,7 +61,7 @@ export function shift(sh, st, now = Date.now()){
   const policy = policyBreak(spanMin / 60, st.breakRules);
   // From breakRoundFrom on, only the break actually taken counts (nearest 5 min); earlier shifts keep the break mode.
   const rounded = st.breakRoundFrom && ymd(sh.in) >= st.breakRoundFrom;
-  const ded = Math.min(spanMin, rounded ? roundBreak(actual)
+  const ded = Math.min(spanMin, rounded ? (exactTimes(sh) ? actual : roundBreak(actual))
     : st.breakMode === 'policy' ? policy : st.breakMode === 'actual' ? actual : Math.max(policy, actual));
   return { total: totalMin / 60, actual, policy, ded, paid: (spanMin - ded) / 60, open: sh.out == null,
     paidIn: p.paidIn, paidOut: p.paidOut, span: spanMin / 60, lateMin: p.lateMin, earlyMin: p.earlyMin, overMin: p.overMin,

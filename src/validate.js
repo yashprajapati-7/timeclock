@@ -3,8 +3,11 @@ import { ValidationError } from './errors.js';
 import { num, fmtDay, fmtTime, startOfWeek, ymd, atLocal, addDaysYmd } from './shared/format.js';
 import { LEAVE_TYPES, ADJUST_BACK_DAYS } from './shared/requests.js';
 import { DEFAULT_SETTINGS } from './repo.js';
+import { isIP } from 'node:net';
 
 const fail = msg => { throw new ValidationError(msg); };
+// "::ffff:1.2.3.4" (IPv4 seen through IPv6) → "1.2.3.4"; IPv6 in lower case.
+export const normalizeIp = ip => String(ip ?? '').replace(/^::ffff:(?=\d+\.)/i, '').toLowerCase();
 const isTime = v => typeof v === 'number' && Number.isFinite(v);
 
 export function validatePin(pin, employees, exceptId){
@@ -141,6 +144,14 @@ export function validateSettings(patch = {}){
         out[k] = v.map(r => ({ h: num(r?.h), m: Math.max(0, num(r?.m)) })).filter(r => r.h > 0).sort((a, b) => a.h - b.h);
         break;
       case 'rounding': out[k] = !!v; break;
+      case 'kioskIps': {
+        const list = (Array.isArray(v) ? v : String(v ?? '').split(/[\s,]+/)).map(x => normalizeIp(String(x).trim())).filter(Boolean);
+        const bad = list.find(x => !isIP(x));
+        if(bad) fail(`"${bad}" is not an IP address`);
+        if(list.length > 30) fail('At most 30 IP addresses');
+        out[k] = [...new Set(list)];
+        break;
+      }
       case 'roundGraceMin': out[k] = Math.min(30, Math.max(0, Math.round(num(v)))); break;
       case 'roundStepMin':
         if(![1, 5, 10, 15, 30].includes(Number(v))) fail('Rounding step must be 1, 5, 10, 15 or 30 minutes');

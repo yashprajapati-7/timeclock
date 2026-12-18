@@ -52,7 +52,7 @@ test('app.js is fully on the API', () => {
   const src = read('public/app.js');
   assert.doesNotMatch(src, /localStorage|crypto\.subtle|\bHash\./);
   for(const p of ['/api/admin/export/payroll.xlsx', '/api/admin/export/payroll.pdf', '/api/admin/export/payslips.pdf',
-    '/api/admin/export/audit.csv', '/api/admin/backup', '/api/admin/import', '/api/admin/undo'])
+    '/api/admin/backup', '/api/admin/import', '/api/admin/undo'])
     assert.ok(src.includes(p), p);
   // Idle auto-lock must end the server session too; only an already-expired session skips the logout call.
   assert.match(src, /Admin\.logout\('Admin session locked after inactivity'\)/);
