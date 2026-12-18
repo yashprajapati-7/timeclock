@@ -1,8 +1,12 @@
-// Staff app API: an employee signs in with their login ID and password and sees only their own shifts and pay.
-// Read only: nothing here changes shifts, pay or payments.
+// Staff app API (My Portal): an employee signs in with their login ID and password and sees only their own shifts and pay.
+// Staff never change shifts, pay or payments here: they only send adjustment and leave requests, which an admin accepts or declines.
 import { Router } from 'express';
 import { HttpError } from '../errors.js';
-import { getSettings, getEmployee, findStaffLogin, addAudit, loadData, listPayments } from '../repo.js';
+import { getSettings, getEmployee, findStaffLogin, addAudit, loadData, listPayments, listShifts, getShift,
+  listAdjustRequests, addAdjustRequest, listLeaveRequests, addLeaveRequest, pendingCount } from '../repo.js';
+import { validateAdjustRequest, validateLeaveRequest } from '../validate.js';
+import { ymd, startOfWeek, addDays, addDaysYmd, fmtDay } from '../shared/format.js';
+import { leaveLabel } from '../shared/requests.js';
 import { verifyPin } from '../auth/hash.js';
 import { STAFF_COOKIE, STAFF_PERSIST_DAYS, createStaffSession, touchStaffSession, destroyStaffSession, purgeStaffSessions, parseCookies } from '../auth/sessions.js';
 import { calcAll, payHistory } from '../shared/pay.js';
@@ -62,8 +66,60 @@ export function staffRoutes(ctx){
       shifts: (w.row?.shifts ?? []).map(s => { const c = calcs.get(s.id); return { in: s.in, out: s.out, paidIn: c.paidIn, paidOut: c.paidOut, ded: c.ded, paid: c.paid }; })
         .sort((a, b) => a.in - b.in),
     });
-    res.json({ employee: { name: e.name, payType: e.payType }, company: st.company, currency: st.currency, tierHours: st.tierHours,
-      overdue: h.overdue, weeks: h.weeks.map(week) });
+    // Balance: everything still to be paid for tracked weeks, this week included.
+    const balance = Math.round(h.weeks.filter(w => w.tracked).reduce((a, w) => a + w.left, 0) * 100) / 100;
+    res.json({ employee: { name: e.name, payType: e.payType, role: e.role, email: e.email, phone: e.phone,
+        birthday: e.birthday, startDate: e.startDate, loginId: e.loginId },
+      company: st.company, currency: st.currency, tierHours: st.tierHours,
+      overdue: h.overdue, balance, weeks: h.weeks.map(week) });
+  });
+
+  // One week's timesheet: paid hours per day (by clock-in day) and the shifts behind them.
+  r.get('/week', staff, (req, res) => {
+    const now = clock(), e = req.staff.emp, q = String(req.query.week ?? '');
+    const ws = /^\d{4}-\d{2}-\d{2}$/.test(q) ? startOfWeek(new Date(q + 'T00:00')) : startOfWeek(now);
+    if(Number.isNaN(+ws)) throw new HttpError(422, 'Week must be a date (YYYY-MM-DD)');
+    const a = +ws, b = +addDays(ws, 7);
+    const shifts = listShifts(db, { from: a, to: b, empId: e.id });
+    const calcs = calcAll({ settings: getSettings(db), shifts }, now);
+    const days = Array.from({ length: 7 }, (_, i) => ({ day: ymd(addDays(ws, i)), hours: 0, shifts: [] }));
+    for(const sh of shifts){
+      const d = days.find(x => x.day === ymd(sh.in)), c = calcs.get(sh.id);
+      d.hours += c.paid;
+      d.shifts.push({ id: sh.id, in: sh.in, out: sh.out, paid: c.paid });
+    }
+    res.json({ week: ymd(ws), today: ymd(now), days, total: days.reduce((t, d) => t + d.hours, 0) });
+  });
+
+  r.get('/requests', staff, (req, res) => {
+    res.json({ adjust: listAdjustRequests(db, req.staff.emp.id), leave: listLeaveRequests(db, req.staff.emp.id) });
+  });
+
+  const MAX_PENDING = 20;
+  // A request to change one day's clock-in / clock-out. Nothing changes until an admin accepts it.
+  r.post('/adjust-requests', staff, (req, res) => {
+    const now = clock(), e = req.staff.emp, st = getSettings(db);
+    const a = validateAdjustRequest(req.body, { today: ymd(now), maxHours: st.maxShiftHours });
+    let orig = null;
+    if(a.shiftId){
+      orig = getShift(db, a.shiftId);
+      if(!orig || orig.empId !== e.id || ymd(orig.in) !== a.day) throw new HttpError(422, 'That shift is not on this day');
+    }
+    if(pendingCount(db, 'adjust_requests', e.id) >= MAX_PENDING) throw new HttpError(422, 'You have too many requests waiting; ask your manager');
+    if(listAdjustRequests(db, e.id).some(x => x.status === 'pending' && x.day === a.day && (x.shiftId ?? null) === a.shiftId))
+      throw new HttpError(409, 'You already asked to change this day; wait for a reply');
+    const id = addAdjustRequest(db, { ...a, empId: e.id, origIn: orig?.in ?? null, origOut: orig?.out ?? null }, now);
+    addAudit(db, { ts: now, actor: e.name, action: 'Adjustment requested', detail: `${fmtDay(a.newIn)}: ${a.note}` });
+    res.json({ id });
+  });
+
+  r.post('/leave-requests', staff, (req, res) => {
+    const now = clock(), e = req.staff.emp, l = validateLeaveRequest(req.body);
+    if(l.end < addDaysYmd(ymd(now), -31)) throw new HttpError(422, 'That leave is too far in the past');
+    if(pendingCount(db, 'leave_requests', e.id) >= MAX_PENDING) throw new HttpError(422, 'You have too many requests waiting; ask your manager');
+    const id = addLeaveRequest(db, { ...l, empId: e.id }, now);
+    addAudit(db, { ts: now, actor: e.name, action: 'Leave requested', detail: `${leaveLabel(l.type)} ${l.start} to ${l.end}` });
+    res.json({ id });
   });
 
   return r;

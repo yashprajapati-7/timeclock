@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { HttpError, ValidationError } from '../errors.js';
 import * as R from '../repo.js';
-import { validatePin, validateEmployee, validateShift, validateSettings, validateAdjustment, validatePayment, validateStaffPassword } from '../validate.js';
+import { validatePin, validateEmployee, validateShift, validateSettings, validateAdjustment, validatePayment, validateStaffPassword, validateReason } from '../validate.js';
+import { leaveLabel } from '../shared/requests.js';
 import { hashPin } from '../auth/hash.js';
 import { destroyStaffSessionsFor } from '../auth/sessions.js';
 import { payWeek } from '../shared/pay.js';
@@ -26,6 +27,7 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
   r.get('/state', (req, res) => {
     res.json({ settings: R.publicSettings(db), employees: R.listEmployees(db), shifts: R.listShifts(db),
       adj: R.listAdjustments(db), roster: R.listRoster(db), payments: R.listPayments(db), undoLabel: undo.label(req.session.key),
+      adjustRequests: R.listAdjustRequests(db), leaveRequests: R.listLeaveRequests(db),
       mailConfigured: !!mailer?.configured });
   });
 
@@ -79,6 +81,8 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
       for(const a of db.all('SELECT id FROM adjustments WHERE emp_id = ?', e.id)) touch('adjustments', a.id);
       for(const x of db.all('SELECT id FROM roster WHERE emp_id = ?', e.id)) touch('roster', x.id);
       for(const p of db.all('SELECT id FROM payments WHERE emp_id = ?', e.id)) touch('payments', p.id);
+      for(const x of db.all('SELECT id FROM adjust_requests WHERE emp_id = ?', e.id)) touch('adjust_requests', x.id);
+      for(const x of db.all('SELECT id FROM leave_requests WHERE emp_id = ?', e.id)) touch('leave_requests', x.id);
       for(const sh of db.all('SELECT id FROM shifts WHERE emp_id = ?', e.id)) touch('shifts', sh.id);
       touch('employees', e.id);
       db.run('DELETE FROM payments WHERE emp_id = ?', e.id);
@@ -212,6 +216,33 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
     res.json({ ok: true, changed: rows.length });
   });
 
+  // "Mark ticked paid": several unpaid parts (week × AC Pay / C Pay) of one employee at once, as one undoable action.
+  // Each part is paid what is still left of it, dated paidOn.
+  r.post('/payments/mark-many', (req, res) => {
+    const emp = mustGet(R.getEmployee, req.body?.empId, 'Employee');
+    const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 200) : [];
+    if(!items.length) throw new ValidationError('Tick at least one week');
+    const paidOn = String(req.body?.paidOn || ymd(clock())), note = String(req.body?.note ?? '').trim();
+    const data = R.loadData(db), pays = R.listPayments(db), list = [];
+    for(const it of items){
+      if(!['bank', 'cash'].includes(it?.method)) throw new ValidationError('Choose AC Pay or C Pay');
+      const week = String(it.week ?? '');
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(week) || ymd(startOfWeek(new Date(week + 'T00:00'))) !== week) throw new ValidationError('Week must be a Monday (YYYY-MM-DD)');
+      if(list.some(p => p.week === week && p.method === it.method)) continue;
+      const w = payWeek(data, pays, emp.id, new Date(week + 'T00:00'), clock());
+      const left = it.method === 'bank' ? w.acLeft : w.cLeft;
+      if(left > 0) list.push(validatePayment({ empId: emp.id, week, method: it.method, amount: left, paidOn,
+        note: note || `${it.method === 'bank' ? 'AC Pay' : 'C Pay'} marked paid` }, emp));
+    }
+    if(!list.length) return res.json({ ok: true, changed: 0 });
+    const total = list.reduce((a, p) => a + p.amount, 0);
+    change(req, 'Mark paid', touch => {
+      for(const p of list){ const id = R.addPayment(db, p, clock()); touch('payments', id, { created: true }); }
+      return `${emp.name}: ${list.length} part(s), ${money(total, R.getSettings(db).currency)} on ${paidOn}`;
+    });
+    res.json({ ok: true, changed: list.length });
+  });
+
   r.delete('/payments/:id', (req, res) => {
     const p = mustGet(R.getPayment, req.params.id, 'Payment');
     change(req, 'Remove payment', touch => {
@@ -221,6 +252,54 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
     });
     res.json({ ok: true });
   });
+
+  // ----- Staff requests (My Portal) -----
+  const pending = (getter, id, what) => {
+    const x = mustGet(getter, id, what);
+    if(x.status !== 'pending') throw new HttpError(409, `This request was already ${x.status}`);
+    return x;
+  };
+  // Accept: the shift gets the requested clock-in / clock-out (a new shift when there was none); breaks outside it are dropped.
+  r.post('/adjust-requests/:id/approve', (req, res) => {
+    const a = pending(R.getAdjustRequest, req.params.id, 'Request');
+    const emp = mustGet(R.getEmployee, a.empId, 'Employee');
+    const old = a.shiftId ? R.getShift(db, a.shiftId) : null;
+    const id = old?.id ?? randomUUID();
+    const breaks = (old?.breaks ?? []).filter(b => b.start >= a.newIn && b.start < a.newOut)
+      .map(b => ({ start: b.start, end: b.end == null ? null : Math.min(b.end, a.newOut) })).filter(b => b.end == null || b.end > b.start);
+    const others = R.listShifts(db, { empId: emp.id }).filter(s => s.id !== id);
+    const sh = { id, ...validateShift({ empId: emp.id, in: a.newIn, out: a.newOut, breaks, otApproved: old?.otApproved }, others) };
+    change(req, 'Accept adjustment', touch => {
+      touch('shifts', id, { created: !old });
+      touch('adjust_requests', a.id);
+      R.saveShift(db, sh);
+      R.decideAdjustRequest(db, a.id, { status: 'approved', shiftId: id }, clock());
+      return shiftLabel(sh);
+    });
+    res.json({ ok: true, shiftId: id });
+  });
+
+  r.post('/adjust-requests/:id/decline', (req, res) => {
+    const a = pending(R.getAdjustRequest, req.params.id, 'Request'), reason = validateReason(req.body?.reason);
+    change(req, 'Decline adjustment', touch => {
+      touch('adjust_requests', a.id);
+      R.decideAdjustRequest(db, a.id, { status: 'declined', reason }, clock());
+      return `${R.getEmployee(db, a.empId)?.name ?? '(deleted)'} · ${a.day}${reason ? ` · ${reason}` : ''}`;
+    });
+    res.json({ ok: true });
+  });
+
+  for(const [verb, status] of [['approve', 'approved'], ['decline', 'declined']]){
+    r.post(`/leave-requests/:id/${verb}`, (req, res) => {
+      const l = pending(R.getLeaveRequest, req.params.id, 'Request'), reason = status === 'declined' ? validateReason(req.body?.reason) : '';
+      change(req, status === 'approved' ? 'Accept leave' : 'Decline leave', touch => {
+        touch('leave_requests', l.id);
+        R.decideLeaveRequest(db, l.id, { status, reason }, clock());
+        return `${R.getEmployee(db, l.empId)?.name ?? '(deleted)'} · ${leaveLabel(l.type)} ${l.start} to ${l.end}${reason ? ` · ${reason}` : ''}`;
+      });
+      res.json({ ok: true });
+    });
+  }
 
   // ----- Undo -----
   r.post('/undo', (req, res) => res.json({ undone: undo.undo(req.session.key) }));

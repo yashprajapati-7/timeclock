@@ -160,6 +160,32 @@ export function replaceRosterCell(db, empId, day, entries){
   });
 }
 
+// ----- Staff requests (My Portal): time adjustments and leave -----
+const toAdjReq = r => ({ id: r.id, empId: r.emp_id, day: r.day, shiftId: r.shift_id, origIn: r.orig_in, origOut: r.orig_out,
+  newIn: r.new_in, newOut: r.new_out, note: r.note, status: r.status, reason: r.reason, createdAt: r.created_at, decidedAt: r.decided_at });
+const toLeaveReq = r => ({ id: r.id, empId: r.emp_id, type: r.type, start: r.start_day, end: r.end_day, note: r.note,
+  status: r.status, reason: r.reason, createdAt: r.created_at, decidedAt: r.decided_at });
+export const listAdjustRequests = (db, empId) => (empId
+  ? db.all('SELECT * FROM adjust_requests WHERE emp_id = ? ORDER BY created_at DESC, id DESC', empId)
+  : db.all('SELECT * FROM adjust_requests ORDER BY created_at DESC, id DESC')).map(toAdjReq);
+export const getAdjustRequest = (db, id) => { const r = db.get('SELECT * FROM adjust_requests WHERE id = ?', Number(id)); return r ? toAdjReq(r) : null; };
+export const addAdjustRequest = (db, a, now) => Number(db.run(
+  'INSERT INTO adjust_requests (emp_id, day, shift_id, orig_in, orig_out, new_in, new_out, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  [a.empId, a.day, a.shiftId ?? null, a.origIn ?? null, a.origOut ?? null, a.newIn, a.newOut, a.note, now]).lastInsertRowid);
+export const decideAdjustRequest = (db, id, { status, reason = '', shiftId }, now) => db.run(
+  'UPDATE adjust_requests SET status = ?, reason = ?, decided_at = ?, shift_id = COALESCE(?, shift_id) WHERE id = ?',
+  [status, reason, now, shiftId ?? null, Number(id)]);
+export const listLeaveRequests = (db, empId) => (empId
+  ? db.all('SELECT * FROM leave_requests WHERE emp_id = ? ORDER BY created_at DESC, id DESC', empId)
+  : db.all('SELECT * FROM leave_requests ORDER BY created_at DESC, id DESC')).map(toLeaveReq);
+export const getLeaveRequest = (db, id) => { const r = db.get('SELECT * FROM leave_requests WHERE id = ?', Number(id)); return r ? toLeaveReq(r) : null; };
+export const addLeaveRequest = (db, l, now) => Number(db.run(
+  'INSERT INTO leave_requests (emp_id, type, start_day, end_day, note, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+  [l.empId, l.type, l.start, l.end, l.note, now]).lastInsertRowid);
+export const decideLeaveRequest = (db, id, { status, reason = '' }, now) => db.run(
+  'UPDATE leave_requests SET status = ?, reason = ?, decided_at = ? WHERE id = ?', [status, reason, now, Number(id)]);
+export const pendingCount = (db, table, empId) => db.get(`SELECT COUNT(*) n FROM ${table} WHERE emp_id = ? AND status = 'pending'`, empId).n;
+
 // ----- Audit -----
 export function addAudit(db, { ts, actor, action, detail = '' }){
   db.run('INSERT INTO audit (ts, actor, action, detail) VALUES (?, ?, ?, ?)', [ts, actor, action, String(detail ?? '')]);

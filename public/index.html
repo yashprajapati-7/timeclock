@@ -16,9 +16,9 @@
 /* tokens:light */
   --paper:#ffffff; --on-accent:#ffffff;
   --c-dashboard:#1d4ed8; --c-roster:#0f766e; --c-report:#166534; --c-shifts:#9a3412;
-  --c-employees:#6d28d9; --c-payments:#b45309; --c-audit:#475569; --c-settings:#be123c;
+  --c-employees:#6d28d9; --c-payments:#b45309; --c-requests:#0e7490; --c-audit:#475569; --c-settings:#be123c;
   --c-dashboard-soft:#dbeafe; --c-roster-soft:#ccfbf1; --c-report-soft:#dcfce7; --c-shifts-soft:#ffedd5;
-  --c-employees-soft:#ede9fe; --c-payments-soft:#fef3c7; --c-audit-soft:#e2e8f0; --c-settings-soft:#ffe4e6;
+  --c-employees-soft:#ede9fe; --c-payments-soft:#fef3c7; --c-requests-soft:#cffafe; --c-audit-soft:#e2e8f0; --c-settings-soft:#ffe4e6;
   --t-cafe-bg:#eff8f3; --t-cafe-fg:#1a5c36; --t-bakery-bg:#fce7f3; --t-bakery-fg:#9d174d;
   --t-training-bg:#ede9fe; --t-training-fg:#5b21b6; --t-delivery-bg:#fff3e0; --t-delivery-fg:#b45309;
   --t-bake-bg:#fef9ee; --t-bake-fg:#92400e; --t-bkyc-bg:#fce7f3; --t-bkyc-fg:#9d174d; --t-off-bg:#e8e8e8; --t-off-fg:#666666;
@@ -36,6 +36,7 @@
 #app.admin[data-tab="employees"]{--accent:var(--c-employees)}
 #app.admin[data-tab="payments"]{--accent:var(--c-payments)}
 #app.admin[data-tab="audit"]{--accent:var(--c-audit)}
+#app.admin[data-tab="requests"]{--accent:var(--c-requests);--accent-soft:var(--c-requests-soft)}
 #app.admin[data-tab="settings"]{--accent:var(--c-settings)}
 #app.admin[data-tab="dashboard"]{--accent-soft:var(--c-dashboard-soft)}
 #app.admin[data-tab="roster"]{--accent-soft:var(--c-roster-soft)}
@@ -438,6 +439,79 @@ html{-webkit-text-size-adjust:100%}
   #app.admin table.stack td::before{text-transform:none;letter-spacing:0;font-size:12px;font-weight:500}
   #app.admin table.stack td.head{background:#fff;padding-top:14px;font-size:16px}
   #app.admin table.stack tr.tot td{background:#f9fafb}
+}
+/* Payments: one card per employee, tap to open */
+#app.admin .owedline{color:var(--sub);font-weight:600;margin:0 0 12px}
+#app.admin .owedline b{color:var(--dark)}
+.plist{display:grid;gap:12px;max-width:760px}
+#app.admin .pcard{border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.04);overflow:hidden}
+#app.admin .pcard.open{border-color:var(--dark)}
+#app.admin .phead{all:unset;box-sizing:border-box;display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;cursor:pointer}
+#app.admin .phead:hover{background:#fafafa}
+#app.admin .phead:focus-visible{outline:2px solid var(--dark);outline-offset:-2px}
+.pwho{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pwho b{font-size:17px;color:var(--dark)}
+.pwho small{color:var(--sub);font-size:13px}
+#app.admin .pcard .pamt{font-size:19px;font-weight:700;min-width:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pamt.due{color:#c0262d}
+.pamt.clear{color:#9ca3af}
+.pbody{border-top:1px solid var(--line);padding:16px 20px 20px}
+.pbody h4{margin:22px 0 10px;font-size:13px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--sub)}
+.psum div{display:flex;justify-content:space-between;padding:5px 0;font-variant-numeric:tabular-nums}
+.psum .tot{border-top:1px solid var(--line);margin-top:6px;padding-top:10px;font-weight:700}
+.psum .muted{font-size:13px}
+.pticks{display:grid;gap:2px;margin-bottom:12px}
+#app.admin .ptick{display:flex;align-items:center;gap:12px;padding:9px 4px;margin:0;font-size:14px;color:var(--dark);cursor:pointer;border-radius:10px}
+#app.admin .ptick:hover{background:#fafafa}
+#app.admin .ptick input{width:22px;height:22px;flex:none}
+.pt-main{flex:1;min-width:0}
+.pt-main small{color:var(--sub)}
+.pt-amt{font-variant-numeric:tabular-nums;font-weight:600}
+#app.admin button.wide,.modal button.wide{width:100%;padding:13px 18px;font-size:15px;border-radius:999px}
+/* Segmented switch (Requests filters, My Pay weeks) */
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;background:#f3f4f6;border-radius:999px;margin:0 8px 14px 0}
+#app.admin .seg button{border:0;box-shadow:none;background:transparent;color:var(--sub);border-radius:999px;padding:8px 16px;font-size:14px}
+#app.admin .seg button:hover{color:var(--dark);background:transparent}
+#app.admin .seg button.on{background:#fff;color:var(--dark);box-shadow:0 1px 3px rgba(16,24,40,.12)}
+/* Request cards (admin Requests tab and My Portal) */
+.reqs{display:grid;gap:12px;max-width:760px;margin-bottom:20px}
+#app.admin .reqcard{border:1px solid var(--line);border-radius:16px;background:#fff;padding:14px 18px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.rq-head{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:16px}
+.rq-day{margin-top:4px;color:var(--dark);font-weight:500}
+.rq-times{display:flex;align-items:center;gap:14px;margin-top:10px;flex-wrap:wrap}
+.rq-times span{display:flex;flex-direction:column}
+.rq-times small{color:var(--sub);font-size:12px}
+.rq-times .arrow{color:var(--sub);font-size:18px}
+.rq-note{margin:10px 0 0;color:#374151;font-style:italic}
+.rq-reason{margin:6px 0 0;color:#b91c1c;font-size:14px}
+.rq-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+#app.admin .tabs .badge{font-style:normal;background:#dc2626;border-radius:999px;font-size:10px;padding:1px 6px;margin-left:2px;vertical-align:1px}
+/* My Portal */
+#app.portal .staffwrap{max-width:720px}
+.balance{display:flex;flex-direction:column;gap:4px;padding:20px 22px;margin-bottom:18px;border-radius:18px;background:#111827;color:#fff}
+.balance span{font-size:13px;font-weight:500;opacity:.75}
+.balance b{font-size:34px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.balance small{opacity:.85;color:#e5e7eb}
+.balance.rewards{background:linear-gradient(135deg,#7c3aed,#db2777)}
+#app.portal h2.title{font-size:18px}
+#app.portal .subhead{font-size:16px;margin:26px 0 12px}
+#app.portal table.sheet td,#app.portal table.sheet th{font-size:15px}
+#app.portal table.sheet tr.today td{background:#f9fafb;font-weight:600}
+#app.portal button.wide{margin-top:4px}
+dl.details{margin:0;display:grid}
+dl.details div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line-soft)}
+dl.details div:last-child{border-bottom:0}
+dl.details dt{color:var(--sub)}
+dl.details dd{margin:0;font-weight:600;text-align:right;word-break:break-word}
+#app.admin textarea,.modal textarea{font:inherit;width:100%;border:1px solid #e5e7eb;border-radius:12px;padding:10px 14px;resize:vertical;font-size:15px}
+#app.admin textarea:focus,.modal textarea:focus{outline:0;border-color:#111827;box-shadow:0 0 0 3px rgba(17,24,39,.08)}
+#app.admin input[readonly],.modal input[readonly]{background:#f9fafb;color:var(--sub,#6b7280)}
+@media (max-width:700px){
+  #app.admin .phead{padding:14px 16px}
+  .pbody{padding:14px 16px 18px}
+  .pwho b{font-size:16px}
+  #app.admin .pcard .pamt{font-size:17px}
+  #app.portal table.sheet thead{display:table-header-group}
 }
 /* Pop-ups and messages (admin and kiosk) */
 .modal{background:rgba(17,24,39,.45)}

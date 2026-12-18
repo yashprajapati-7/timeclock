@@ -1,6 +1,7 @@
 // Pure validators for admin input. Each throws ValidationError (422) with a message fit for a toast.
 import { ValidationError } from './errors.js';
-import { num, fmtDay, fmtTime, startOfWeek, ymd } from './shared/format.js';
+import { num, fmtDay, fmtTime, startOfWeek, ymd, atLocal, addDaysYmd } from './shared/format.js';
+import { LEAVE_TYPES, ADJUST_BACK_DAYS } from './shared/requests.js';
 import { DEFAULT_SETTINGS } from './repo.js';
 
 const fail = msg => { throw new ValidationError(msg); };
@@ -186,3 +187,37 @@ export function validateAdjustment(b = {}){
   if(amount <= 0) fail('Enter an amount');
   return { week, empId: b.empId, type: b.type, label: String(b.label ?? '').trim() || '—', amount };
 }
+
+// ----- Staff requests (My Portal) -----
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+// A clock-time change for one day. newOut at or before newIn means the shift ends the next day.
+// today: the staff member's local "YYYY-MM-DD"; the day must be within the last ADJUST_BACK_DAYS days.
+export function validateAdjustRequest(b = {}, { today, maxHours = 14 }){
+  const day = String(b.day ?? '');
+  if(!realDate(day)) fail('Choose the date to change');
+  if(day > today) fail('You can only change a day that has started');
+  if(day < addDaysYmd(today, -ADJUST_BACK_DAYS)) fail(`You can only change the last ${ADJUST_BACK_DAYS} days`);
+  const ni = String(b.newIn ?? ''), no = String(b.newOut ?? '');
+  if(!HHMM.test(ni) || !HHMM.test(no)) fail('Enter the new clock-in and clock-out times');
+  const newIn = atLocal(day, ni), newOut = no > ni ? atLocal(day, no) : atLocal(addDaysYmd(day, 1), no);
+  if(newOut - newIn > Math.max(1, num(maxHours)) * 3600000) fail(`A shift can be at most ${num(maxHours) || 14} hours`);
+  const note = String(b.note ?? '').trim();
+  if(!note) fail('Add a note saying why the times should change');
+  if(note.length > 300) fail('Note is too long (300 characters max)');
+  return { day, shiftId: b.shiftId ? String(b.shiftId) : null, newIn, newOut, note };
+}
+
+export function validateLeaveRequest(b = {}){
+  const type = String(b.type ?? '');
+  if(!LEAVE_TYPES.some(([k]) => k === type)) fail('Choose a leave type');
+  const start = String(b.start ?? ''), end = String(b.end ?? '');
+  if(!realDate(start) || !realDate(end)) fail('Choose the start and end dates');
+  if(end < start) fail('The end date is before the start date');
+  if(end > addDaysYmd(start, 365)) fail('Leave can be at most one year');
+  const note = String(b.note ?? '').trim();
+  if(note.length > 300) fail('Note is too long (300 characters max)');
+  return { type, start, end, note };
+}
+
+// Admin's optional reason when declining a request.
+export const validateReason = v => { const r = String(v ?? '').trim(); if(r.length > 200) fail('Reason is too long (200 characters max)'); return r; };

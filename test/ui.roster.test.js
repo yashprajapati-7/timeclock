@@ -51,8 +51,11 @@ test('dashboard has no hours charts; Adjustment tab is one employee × 7 days, n
   has('Choose employee…');
 });
 
-test('payments: employee dropdown, AC Pay / C Pay with Paid · Unpaid, overdue; staff app', () => {
-  has('data-change="payEmp"');
+test('payments: every employee as a card, tick the ones paid, record a payment; My Portal', () => {
+  assert.ok(!js.includes('data-change="payEmp"'), 'no employee dropdown on Payments');
+  has('data-act="payOpen"'); has('data-submit="payTicked"'); has('data-submit="payRecord"');
+  has('/api/admin/payments/mark-many');
+  has('Owed to staff');
   has("'AC Pay'"); has("'C Pay'");
   has('data-act="payMark"');
   has('/api/admin/payments/mark');
@@ -61,10 +64,14 @@ test('payments: employee dropdown, AC Pay / C Pay with Paid · Unpaid, overdue; 
   has('data-act="openStaff"');
   has('/api/staff/login'); has('/api/staff/me'); has('/api/staff/logout');
   has('name="loginId"'); has('name="password"');
+  has('My Portal');
+  for(const t of ["['pay', 'My Pay']", "['details', 'My Details']", "['leave', 'Request Leave']", "['rewards', 'My Rewards']"]) has(t);
+  has('data-act="staffAdjust"'); has('/api/staff/adjust-requests'); has('/api/staff/leave-requests');
+  has("['requests','Requests']"); has('data-act="reqApprove"'); has('data-act="reqDecline"');
 });
 
 test('shifts, dashboard, settings, kiosk', () => {
-  has('data-label="Paid times"');
+  has('<th>Hours worked</th>');   // My Pay timesheet: Date and Hours worked only
   assert.ok(!js.includes('OT ${c.overMin}m'), 'no roster-based OT tag');
   assert.ok(!js.includes('name="otApproved"'), 'no approve-overtime box');
   has('Coming up');

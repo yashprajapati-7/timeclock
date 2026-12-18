@@ -73,4 +73,23 @@ export const migrations = [
   `
   ALTER TABLE employees ADD COLUMN ac_fixed REAL;
   `,
+  // 7: staff requests from My Portal: clock-time adjustments and leave. Admin accepts or declines them.
+  // shift_id has no foreign key: the shift may be deleted later and the request stays as a record.
+  `
+  CREATE TABLE adjust_requests (id INTEGER PRIMARY KEY,
+    emp_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    day TEXT NOT NULL, shift_id TEXT, orig_in INTEGER, orig_out INTEGER,
+    new_in INTEGER NOT NULL, new_out INTEGER NOT NULL, note TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','declined')),
+    reason TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, decided_at INTEGER,
+    CHECK(new_out > new_in));
+  CREATE INDEX adjust_requests_emp ON adjust_requests(emp_id, day);
+  CREATE TABLE leave_requests (id INTEGER PRIMARY KEY,
+    emp_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    type TEXT NOT NULL, start_day TEXT NOT NULL, end_day TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','declined')),
+    reason TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, decided_at INTEGER,
+    CHECK(end_day >= start_day));
+  CREATE INDEX leave_requests_emp ON leave_requests(emp_id, start_day);
+  `,
 ];

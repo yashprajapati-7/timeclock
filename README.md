@@ -88,15 +88,26 @@ Tap **Paid** or **Unpaid** next to each part. Paid records what is left of that 
 
 **Overdue** is everything still to pay for weeks that have finished, listed by week with the same Paid / Unpaid switches. It counts from Settings → Payments → **Overdue counted from** (a Monday); left empty, it counts from the first week a payment was recorded, so older history is not shown as owed. Payments are kept in backups, and an employee with payment history can only be set Inactive, not deleted.
 
-## Staff app (My pay)
+## Staff app (My Portal)
 
-Staff can see their own shifts and payments on their phone. In the employee's details set a **Login ID** and **Password** (6+ characters; leave the password blank later to keep it). The employee opens the app's address, taps **My pay** and signs in — or bookmarks the address ending in **`#me`** to go straight there. "Keep me signed in on this phone" keeps them signed in for 30 days; otherwise they are signed out after 15 idle minutes. They see each week's shifts (paid times, break, paid hours), AC Pay and C Pay with PAID / NOT PAID YET / OVERDUE, and their overdue total. It is read only. A new password, a changed login ID or setting them Inactive signs them out; 5 wrong passwords lock the sign-in for 60 seconds.
+Staff use **My Portal** on their phone. In the employee's details set a **Login ID** and **Password** (6+ characters; leave the password blank later to keep it). The employee opens the app's address, taps **My Portal** and signs in, or bookmarks the address ending in **`#me`** to go straight there. "Keep me signed in on this phone" keeps them signed in for 30 days; otherwise they are signed out after 15 idle minutes. A new password, a changed login ID or setting them Inactive signs them out; 5 wrong passwords lock the sign-in for 60 seconds.
+
+My Portal has four tabs:
+
+- **My Pay**: their total balance (still to be paid, with the overdue part), **Last week** / **This week** or any week from the date box, and a timesheet of date and hours worked with the week total. **Request adjustment** asks to change one day's clock-in and clock-out (current times are filled in; a note is required). Nothing changes until an admin accepts it; their requests show below with Pending / Approved / Declined.
+- **My Details**: their details, read only (ask the manager to change them).
+- **Request Leave**: leave type, start and end date and a note; their leave requests with status. The leave types are listed in one place, `src/shared/requests.js` (`LEAVE_TYPES`).
+- **My Rewards**: a placeholder, ready for points and rewards later.
+
+Admin → **Requests** lists adjustment and leave requests (filters: Pending, Approved, Declined, All; the tab shows how many are waiting). **Accept** on an adjustment changes that shift's clock-in / clock-out (or adds the shift when there was none), so hours and pay are recalculated; **Decline** leaves the timesheet alone and can give a reason the employee sees. Both can be undone.
+
+Admin → **Payments** lists every employee with what is owed (overdue weeks), when it has been owed since and when they were last paid. Tap a name to see earned, paid and owing, tick the unpaid AC Pay / C Pay parts that were paid and press **Mark ticked paid**, record a payment of any amount, or tap a paid part to set it unpaid.
 
 ## Employees, payslips and reminders
 
 Employees can be paid **hourly** (Rate 1 for the first N hours a week, Rate 2 after), a **fixed rate** (one rate for every hour) or a **fixed weekly salary**. Each can have an email, phone, birthday, start date and **fixed weekly allowances/deductions** that apply automatically every week they are paid. The dashboard shows birthdays and work anniversaries coming up in the next 7 days.
 
-Payslips are no longer emailed from the app (staff see their pay in **My pay**); the Weekly Report still downloads payslip PDFs. The email set-up below is kept for reference only.
+Payslips are no longer emailed from the app (staff see their pay in **My Portal**); the Weekly Report still downloads payslip PDFs. The email set-up below is kept for reference only.
 
 **Emailing payslips** used [Brevo](https://www.brevo.com) (free plan ≈300 emails/day), because Railway's Hobby plan blocks normal email (SMTP):
 

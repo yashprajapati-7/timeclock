@@ -9,6 +9,7 @@
 import { H, MIN, DAYS, pad, num, clamp, trunc, ymd, toLocalInput, fromLocalInput, fmtTime, fmtDay, fmtStamp,
   fmtHM, fmtMin, fmtElapsed, money as fmtMoney, startOfWeek, addDays, addDaysYmd, fmtWeek, csvBuild, parseShortTime, rosterLabel } from '/shared/format.js';
 import * as Pay from '/shared/pay.js';
+import { LEAVE_TYPES, leaveLabel, STATUS_LABEL, ADJUST_BACK_DAYS } from '/shared/requests.js';
 import { api } from '/api.js';
 
 // ---------- Utilities ----------
@@ -118,7 +119,7 @@ const Modal = (() => {
 
 // ---------- UI state ----------
 const app = $('#app');
-const ui = { rosterDraft: {}, view: 'kiosk', tab: 'dashboard', weekStart: startOfWeek(new Date()), shiftFilter: '', empQuery: '', auditQuery: '', auditRows: [], sort: { k: 'name', dir: 1 } };
+const ui = { payQuery: '', payOpen: null, reqKind: 'adjust', reqFilter: 'pending', rosterDraft: {}, view: 'kiosk', tab: 'dashboard', weekStart: startOfWeek(new Date()), shiftFilter: '', empQuery: '', auditQuery: '', auditRows: [], sort: { k: 'name', dir: 1 } };
 
 function applyTheme(){ document.documentElement.dataset.theme = 'light'; }   // one light theme everywhere
 function render(){ applyTheme(); ui.view === 'kiosk' ? Kiosk.render() : ui.view === 'staff' ? Staff.render() : Admin.render(); }
@@ -139,7 +140,7 @@ const Kiosk = {
     app.className = ''; delete app.dataset.tab;     // the kiosk stays black & white
     app.innerHTML = html`
       <header class="bar"><div class="brand">${Kiosk.info?.company ?? 'Time Clock'}</div>
-        <div class="row tight"><button class="sm" data-act="openStaff">My pay</button><button class="sm" data-act="openAdmin">Admin</button></div></header>
+        <div class="row tight"><button class="sm" data-act="openStaff">My Portal</button><button class="sm" data-act="openAdmin">Admin</button></div></header>
       <main class="kiosk">
         <section class="card clockcard" aria-label="Current time">
           <div class="big" id="clk"></div><div class="date" id="dt"></div>
@@ -247,27 +248,41 @@ const Kiosk = {
   }
 };
 
-const dayNum = ts => { const d = new Date(ts); return `${DAYS[(d.getDay() + 6) % 7]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`; };   // "Mon 23/11"
 
-// ---------- Staff app (own shifts and payments, read only) ----------
-// Opened with "My pay" on the clock screen; the address ends in #me so a phone bookmark opens it straight away.
+// ---------- Staff app: My Portal (own pay, details, leave and rewards) ----------
+// Opened with "My Portal" on the clock screen; the address ends in #me so a phone bookmark opens it straight away.
+// Staff never change their timesheet here: adjustments and leave are requests an admin accepts or declines.
 const Staff = {
-  data: null, week: null,
+  data: null, tab: 'pay', week: null, sheet: null, requests: { adjust: [], leave: [] }, adjShifts: [],
+  tabs: [['pay', 'My Pay'], ['details', 'My Details'], ['leave', 'Request Leave'], ['rewards', 'My Rewards']],
   loginModal(msg = ''){
-    Modal.open(html`<form data-submit="staffLogin"><h2 id="modalTitle">My pay</h2>
+    Modal.open(html`<form data-submit="staffLogin"><h2 id="modalTitle">My Portal</h2>
       <label for="slId">Login ID</label><input id="slId" name="loginId" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required>
       <label for="slPw" style="margin-top:12px">Password</label><input id="slPw" name="password" type="password" autocomplete="current-password" required>
       <label class="check" style="margin-top:12px"><input type="checkbox" name="remember" value="1"> Keep me signed in on this phone</label>
       <p class="muted" id="staffMsg" aria-live="polite">${msg}</p>
       <div class="row"><button class="inv" type="submit">Sign in</button><button type="button" data-act="modalCancel">Cancel</button></div></form>`);
   },
-  // Loads /api/staff/me; false when signed out.
+  // Loads /api/staff/me, the selected week and the requests; false when signed out.
   async load(){
-    try{ Staff.data = await api.get('/api/staff/me'); }
-    catch(e){ if(e.status === 401){ Staff.data = null; return false; } Toast.show(e.message, {ms:3000}); }
-    if(!Staff.data.weeks.some(w => w.week === Staff.week)) Staff.week = Staff.data.weeks[0]?.week ?? null;
-    return true;
+    try{
+      Staff.week ??= ymd(startOfWeek(new Date()));
+      const [me, sheet, requests] = await Promise.all([api.get('/api/staff/me'), api.get(`/api/staff/week?week=${Staff.week}`), api.get('/api/staff/requests')]);
+      Object.assign(Staff, { data: me, sheet, requests });
+    }catch(e){ if(e.status === 401){ Staff.data = null; return false; } Toast.show(e.message, {ms:3000}); }
+    return !!Staff.data;
   },
+  async loadWeek(week){
+    Staff.week = ymd(startOfWeek(new Date(week + 'T00:00')));
+    try{ Staff.sheet = await api.get(`/api/staff/week?week=${Staff.week}`); }
+    catch(e){ if(e.status === 401) return Staff.signedOut(); Toast.show(e.message, {ms:3000}); }
+    Staff.render();
+  },
+  async reloadRequests(){
+    try{ Staff.requests = await api.get('/api/staff/requests'); }catch{ /* keep the old list */ }
+    Staff.render();
+  },
+  signedOut(){ Staff.data = null; ui.view = 'kiosk'; render(); Staff.loginModal('Signed out, please sign in again'); },
   async open(){
     if(!await Staff.load()) return Staff.loginModal();
     ui.view = 'staff'; if(location.hash !== '#me') history.replaceState(null, '', '#me');
@@ -275,45 +290,123 @@ const Staff = {
   },
   async logout(){
     await api.post('/api/staff/logout').catch(() => {});
-    Staff.data = null; ui.view = 'kiosk'; history.replaceState(null, '', location.pathname);
+    Object.assign(Staff, { data: null, sheet: null, week: null, tab: 'pay' }); ui.view = 'kiosk'; history.replaceState(null, '', location.pathname);
     await Kiosk.loadInfo(); render();
   },
-  status(due, given, left, w){
-    if(!(due > 0) && !(given > 0)) return html`<span class="muted">–</span>`;
-    if(left <= 0) return html`<span class="tag ok">PAID</span>`;
-    if(given > 0) return html`<span class="tag brk">PART PAID · ${money(left)} left</span>`;
-    return w.ended && w.tracked ? html`<span class="tag late">OVERDUE</span>` : html`<span class="tag">NOT PAID YET</span>`;
-  },
+  money(n){ return fmtMoney(n, Staff.data?.currency ?? '$'); },
   render(){
     const d = Staff.data; if(!d) return;
-    const cur = (code) => fmtMoney(code, d.currency);
-    const w = d.weeks.find(x => x.week === Staff.week);
-    app.className = 'staff'; delete app.dataset.tab;
+    app.className = 'admin portal'; app.dataset.tab = 'payments';
+    const colors = { pay: 'payments', details: 'employees', leave: 'roster', rewards: 'settings' };
     app.innerHTML = html`
-      <header class="bar"><div class="brand">${d.company}<span class="hide-sm"> · My pay</span></div>
-        <button class="sm" data-act="staffLogout">Sign out</button></header>
-      <main class="wrap staffwrap">
-        <h2 class="title">${d.employee.name}</h2>
-        ${d.overdue > 0 ? html`<div class="paycard overdue"><b>Overdue: ${cur(d.overdue)}</b></div>` : ''}
-        ${d.weeks.length ? html`<label for="stWeek">Week</label>
-          <select id="stWeek" data-change="staffWeek">${d.weeks.map(x => html`<option value="${x.week}" ${x.week === Staff.week ? 'selected' : ''}>${fmtWeek(x.week, true)}${x.tracked && x.ended && x.left > 0 ? ' · overdue' : ''}</option>`)}</select>` : html`<p class="muted">No shifts yet.</p>`}
-        ${w ? html`
-          <div class="paycard">
-            <p style="margin-top:0">Paid hours <b>${fmtHM(w.paidHours)}</b> · total pay <b>${cur(w.net)}</b></p>
-            ${w.tracked ? html`
-              <div class="paypart"><span class="pname">AC Pay</span><b class="pamt">${cur(w.ac)}</b>${Staff.status(w.ac, w.acPaid, w.acLeft, w)}</div>
-              <div class="paypart"><span class="pname">C Pay</span><b class="pamt">${cur(w.c)}</b>${Staff.status(w.c, w.cPaid, w.cLeft, w)}</div>`
-            : html`<p class="muted" style="margin:0">Payments were not tracked for this week.</p>`}
-          </div>
-          <div class="tablewrap"><table class="stack">
-            <thead><tr><th class="l">Day</th><th>Paid times</th><th>Break</th><th>Paid</th></tr></thead>
-            <tbody>${w.shifts.length ? w.shifts.map(sh => html`<tr>
-              <td class="l head">${dayNum(sh.in)}</td>
-              <td data-label="Paid times">${fmtTime(sh.paidIn)}–${sh.out ? fmtTime(sh.paidOut) : 'on shift'}</td>
-              <td data-label="Break">${fmtMin(sh.ded)}</td><td data-label="Paid"><b>${fmtHM(sh.paid)}</b></td></tr>`)
-              : html`<tr><td class="l" colspan="4"><span class="muted">No shifts this week.</span></td></tr>`}</tbody>
-          </table></div>` : ''}
-      </main>`;
+      <div class="topnav">
+      <header class="bar"><div class="brand"><span class="logo" aria-hidden="true">${initials(d.company)}</span><span class="bname">${d.employee.name}</span><span class="role hide-sm">My Portal</span></div>
+        <div class="row tight"><button class="sm dark" data-act="staffLogout">${Admin.icon('lock')}<span>Sign out</span></button></div></header>
+      <nav class="tabs" role="tablist">${Staff.tabs.map(([k, l]) => html`<button role="tab" aria-selected="${Staff.tab === k}" class="${Staff.tab === k ? 'on' : ''}"
+        style="--tab:var(--c-${colors[k]});--tab-soft:var(--c-${colors[k]}-soft)" data-act="staffTab" data-k="${k}">${Admin.icon(k)}<span>${l}</span></button>`)}</nav>
+      </div>
+      <main class="wrap staffwrap">${Staff[Staff.tab]()}</main>`;
+  },
+
+  pay(){
+    const d = Staff.data, w = Staff.sheet, thisWeek = ymd(startOfWeek(new Date())), lastWeek = addDaysYmd(thisWeek, -7);
+    const end = w ? addDaysYmd(w.week, 6) : null;
+    const range = w ? `${dayLong(w.week)} – ${dayLong(end)} ${end.slice(0, 4)}` : '';
+    const mine = Staff.requests.adjust.slice(0, 10);
+    return html`
+      <div class="balance">
+        <span>Total balance</span><b>${Staff.money(d.balance ?? 0)}</b>
+        <small>${d.overdue > 0 ? html`Overdue ${Staff.money(d.overdue)} · ` : ''}still to be paid to you</small>
+      </div>
+      <div class="seg" role="tablist">
+        <button class="${Staff.week === lastWeek ? 'on' : ''}" data-act="staffWeek" data-k="${lastWeek}">Last week</button>
+        <button class="${Staff.week === thisWeek ? 'on' : ''}" data-act="staffWeek" data-k="${thisWeek}">This week</button>
+      </div>
+      <div class="row"><input type="date" value="${Staff.week}" max="${ymd(Date.now())}" data-change="staffWeekPick" aria-label="Find a week" style="max-width:220px"></div>
+      <h2 class="title">${range}</h2>
+      ${w ? html`<div class="tablewrap"><table class="sheet">
+        <thead><tr><th class="l">Date</th><th>Hours worked</th></tr></thead>
+        <tbody>${w.days.map(x => html`<tr class="${x.day === w.today ? 'today' : ''}"><td class="l">${dayLong(x.day)}</td><td>${x.hours ? fmtHM(x.hours) : html`<span class="muted">–</span>`}</td></tr>`)}</tbody>
+        <tfoot><tr class="tot"><td class="l">Week total</td><td>${fmtHM(w.total)}</td></tr></tfoot>
+      </table></div>` : ''}
+      <button class="inv wide" data-act="staffAdjust">Request adjustment</button>
+      ${mine.length ? html`<h3 class="subhead">My adjustment requests</h3><div class="reqs">${mine.map(r => html`<div class="reqcard">
+        <div class="rq-head"><b>${dayLong(r.day)}</b>${statusTag(r.status)}</div>
+        <div class="rq-times"><span><small>Was</small><b>${r.origIn == null ? 'no shift' : `${fmtTime(r.origIn)}–${r.origOut == null ? 'on shift' : fmtTime(r.origOut)}`}</b></span><span class="arrow">→</span>
+          <span><small>Asked for</small><b>${fmtTime(r.newIn)}–${fmtTime(r.newOut)}</b></span></div>
+        <p class="rq-note">“${r.note}”</p>${r.reason ? html`<p class="rq-reason">Reason: ${r.reason}</p>` : ''}</div>`)}</div>` : ''}`;
+  },
+
+  details(){
+    const e = Staff.data.employee, v = x => x || html`<span class="muted">not set</span>`;
+    const payType = { hourly: 'AC Pay + hourly', fixed: 'Cash, hourly', salary: 'Weekly salary' }[e.payType] ?? e.payType;
+    const rows = [['Name', e.name], ['Role', e.role], ['Email', e.email], ['Phone', e.phone], ['Start date', e.startDate && dayLong(e.startDate) + ' ' + e.startDate.slice(0, 4)],
+      ['Birthday', e.birthday && dayLong(e.birthday)], ['Pay', payType], ['Login ID', e.loginId]];
+    return html`<div class="section"><dl class="details">${rows.map(([k, x]) => html`<div><dt>${k}</dt><dd>${v(x)}</dd></div>`)}</dl></div>
+      <p class="muted">To change your details, ask your manager.</p>`;
+  },
+
+  leave(){
+    const today = ymd(Date.now()), mine = Staff.requests.leave;
+    return html`<form class="section" data-submit="staffLeave">
+        <h3>Request leave</h3>
+        <label for="lvType">Leave type</label><select id="lvType" name="type" required>${LEAVE_TYPES.map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select>
+        <div class="grid pair" style="margin-top:12px">
+          <div><label for="lvStart">Start date</label><input id="lvStart" name="start" type="date" value="${today}" required></div>
+          <div><label for="lvEnd">End date</label><input id="lvEnd" name="end" type="date" value="${today}" required></div>
+        </div>
+        <label for="lvNote">Note (reason)</label><textarea id="lvNote" name="note" rows="3" maxlength="300"></textarea>
+        <button class="inv wide" type="submit" style="margin-top:14px">Submit request</button>
+      </form>
+      <h3 class="subhead">My leave requests</h3>
+      <div class="reqs">${mine.length ? mine.map(r => html`<div class="reqcard">
+        <div class="rq-head"><b>${leaveLabel(r.type)}</b>${statusTag(r.status)}</div>
+        <div class="rq-day">${dayLong(r.start)}${r.end !== r.start ? html` – ${dayLong(r.end)}` : ''} <small class="muted">(${leaveDays(r)} day${leaveDays(r) === 1 ? '' : 's'})</small></div>
+        ${r.note ? html`<p class="rq-note">“${r.note}”</p>` : ''}${r.reason ? html`<p class="rq-reason">Reason: ${r.reason}</p>` : ''}</div>`)
+        : html`<p class="muted">No leave requests yet.</p>`}</div>`;
+  },
+
+  // Placeholder until rewards are tracked: the layout is ready for points and a list.
+  rewards(){
+    return html`<div class="balance rewards"><span>My points</span><b>0</b><small>Rewards are coming soon</small></div>
+      <div class="section"><h3>Rewards</h3><p class="muted" style="margin:0">Nothing here yet. When rewards start, the ones you earn will show here.</p></div>`;
+  },
+
+  // Request adjustment: date → the shift(s) that day (read only) → new times + note.
+  adjustModal(){
+    const today = ymd(Date.now());
+    Modal.open(html`<form data-submit="staffAdjustSend"><h2 id="modalTitle">Request adjustment</h2>
+      <label for="adDay">Date</label><input id="adDay" name="day" type="date" value="${today}" max="${today}" min="${addDaysYmd(today, -ADJUST_BACK_DAYS)}" data-change="staffAdjDay" required>
+      <div id="adShift" style="margin-top:12px"></div>
+      <div class="grid pair" style="margin-top:12px">
+        <div><label for="adIn">New clock-in</label><input id="adIn" name="newIn" type="time" required></div>
+        <div><label for="adOut">New clock-out</label><input id="adOut" name="newOut" type="time" required></div>
+      </div>
+      <label for="adNote" style="margin-top:12px">Note (why should it change?)</label><textarea id="adNote" name="note" rows="3" maxlength="300" required></textarea>
+      <p class="muted" style="margin:8px 0 0">Your timesheet changes only when your manager accepts.</p>
+      <div class="row" style="margin-top:16px"><button class="inv" type="submit">Submit</button><button type="button" data-act="modalCancel">Cancel</button></div></form>`);
+    Staff.adjDay(today);
+  },
+  async adjDay(day){
+    const box = $('#adShift'); if(!box) return;
+    let sheet;
+    try{ sheet = await api.get(`/api/staff/week?week=${day}`); }catch(e){ box.textContent = e.message; return; }
+    Staff.adjShifts = sheet.days.find(x => x.day === day)?.shifts ?? [];
+    const t = ts => ts == null ? '' : `${pad(new Date(ts).getHours())}:${pad(new Date(ts).getMinutes())}`;
+    const fill = sh => { $('#adIn').value = t(sh?.in); $('#adOut').value = t(sh?.out); };
+    box.innerHTML = Staff.adjShifts.length ? html`
+      ${Staff.adjShifts.length > 1 ? html`<label for="adPick">Shift</label><select id="adPick" name="shiftId" data-change="staffAdjShift">${Staff.adjShifts.map(sh => html`<option value="${sh.id}">${fmtTime(sh.in)}–${sh.out ? fmtTime(sh.out) : 'on shift'}</option>`)}</select>`
+        : html`<input type="hidden" name="shiftId" value="${Staff.adjShifts[0].id}">`}
+      <div class="grid pair" style="margin-top:8px"><div><label for="adCi">Current clock-in</label><input id="adCi" readonly value="${fmtTime(Staff.adjShifts[0].in)}"></div>
+        <div><label for="adCo">Current clock-out</label><input id="adCo" readonly value="${Staff.adjShifts[0].out ? fmtTime(Staff.adjShifts[0].out) : 'on shift'}"></div></div>`
+      : html`<p class="muted" style="margin:0">No shift recorded on this day. Enter the times you worked.</p>`;
+    fill(Staff.adjShifts[0]);
+  },
+  adjShift(id){
+    const sh = Staff.adjShifts.find(x => x.id === id); if(!sh) return;
+    const t = ts => ts == null ? '' : `${pad(new Date(ts).getHours())}:${pad(new Date(ts).getMinutes())}`;
+    $('#adCi').value = fmtTime(sh.in); $('#adCo').value = sh.out ? fmtTime(sh.out) : 'on shift';
+    $('#adIn').value = t(sh.in); $('#adOut').value = t(sh.out);
   }
 };
 
@@ -323,7 +416,7 @@ const initials = name => String(name ?? '').trim().split(/\s+/).filter(Boolean).
 // ---------- Admin ----------
 const Admin = {
   lastActive: 0, refreshedAt: 0, lockUntil: 0,
-  tabs: [['dashboard','Dashboard'],['roster','Roster'],['report','Weekly Report'],['shifts','Adjustment'],['employees','Employees'],['payments','Payments'],['audit','Audit Log'],['settings','Settings']],
+  tabs: [['dashboard','Dashboard'],['roster','Roster'],['report','Weekly Report'],['shifts','Adjustment'],['employees','Employees'],['payments','Payments'],['requests','Requests'],['audit','Audit Log'],['settings','Settings']],
   // Line icons (Lucide, ISC licence) shown above each tab name.
   icons: {
     dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
@@ -334,6 +427,11 @@ const Admin = {
     payments: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
     audit: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
     settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    requests: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    pay: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+    details: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    leave: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
+    rewards: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
     lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>'
   },
@@ -376,7 +474,7 @@ const Admin = {
           ${undoLabel ? html`<button class="sm ghost" data-act="undo" title="Undo: ${undoLabel}" aria-label="Undo ${undoLabel}">${Admin.icon('undo')}<span class="hide-sm">Undo ${trunc(undoLabel, 18)}</span></button>` : ''}
           <button class="sm dark" data-act="logout" title="Lock and go back to the clock">${Admin.icon('lock')}<span>Lock</span></button>
         </div></header>
-      <nav class="tabs" role="tablist">${Admin.tabs.map(([k, l]) => html`<button role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? 'on' : ''}" style="--tab:var(--c-${k});--tab-soft:var(--c-${k}-soft)" data-act="tab" data-k="${k}">${Admin.icon(k)}<span>${l}</span></button>`)}</nav>
+      <nav class="tabs" role="tablist">${Admin.tabs.map(([k, l]) => html`<button role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? 'on' : ''}" style="--tab:var(--c-${k});--tab-soft:var(--c-${k}-soft)" data-act="tab" data-k="${k}">${Admin.icon(k)}<span>${l}${k === 'requests' && pendingRequests() ? html` <i class="badge">${pendingRequests()}</i>` : ''}</span></button>`)}</nav>
       </div>
       <main class="wrap">${Views[ui.tab]()}</main>`;
     // On phones the tab bar scrolls sideways: keep the open tab visible.
@@ -512,15 +610,30 @@ function paidTimes(sh, c){
 }
 
 // One part of a pay week (AC Pay = bank, C Pay = cash) as a chip: tap to switch Paid ⇄ Unpaid.
-function payChip(w, method){
+function payChip(w, method, empId){
   const ac = method === 'bank', due = ac ? w.ac : w.c, given = ac ? w.acPaid : w.cPaid, left = ac ? w.acLeft : w.cLeft;
   const name = ac ? 'AC Pay' : 'C Pay';
   if(!(due > 0) && !(given > 0)) return html`<span class="pchip none">${name}<b>–</b></span>`;
   const paid = left <= 0, late = !paid && w.ended && w.tracked;
   const state = paid ? 'PAID' : given > 0 ? `${money(left)} LEFT` : late ? 'OVERDUE' : 'UNPAID';
-  return html`<button class="pchip ${paid ? 'paid' : late ? 'late' : 'open'}" data-act="payMark" data-week="${w.week}" data-method="${method}" data-k="${paid ? '0' : '1'}"
+  return html`<button class="pchip ${paid ? 'paid' : late ? 'late' : 'open'}" data-act="payMark" data-emp="${empId}" data-week="${w.week}" data-method="${method}" data-k="${paid ? '0' : '1'}"
     title="Tap to mark ${paid ? 'unpaid' : 'paid'}">${name}<b>${money(due)}</b><span>${state}</span></button>`;
 }
+
+// Payments list data: each employee's pay history, oldest overdue week and last payment date; most owed first.
+function payInfo(){
+  const s = db(), now = Date.now();
+  return s.employees.filter(e => e.active !== false || (s.payments || []).some(p => p.empId === e.id)).map(e => {
+    const h = Pay.payHistory(s, s.payments, e.id, now);
+    const lastPaid = (s.payments || []).filter(p => p.empId === e.id).map(p => p.paidOn).sort().at(-1) ?? null;
+    return { e, h, lastPaid, since: h.overdueWeeks.at(-1)?.week ?? null };
+  }).sort((a, b) => b.h.overdue - a.h.overdue || a.e.name.localeCompare(b.e.name));
+}
+// "2026-12-14" → "Mon, 14 Dec"
+const dayLong = day => new Date(day + 'T00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+const leaveDays = r => Math.round((new Date(r.end + 'T12:00') - new Date(r.start + 'T12:00')) / 86400000) + 1;
+const statusTag = st => html`<span class="tag ${st === 'approved' ? 'ok' : st === 'declined' ? 'late' : 'brk'}">${STATUS_LABEL[st] ?? st}</span>`;
+const pendingRequests = () => [...(db()?.adjustRequests || []), ...(db()?.leaveRequests || [])].filter(r => r.status === 'pending').length;
 
 const Views = {
   dashboard(){
@@ -624,23 +737,105 @@ const Views = {
 
   // One employee at a time: their AC Pay (bank) and C Pay (cash) for the chosen week, with Paid / Unpaid,
   // and the earlier weeks that are still owed (overdue).
+  // Payments: every employee as a card (owed amount on the right); tap one to tick paid weeks or record a payment.
   payments(){
-    const s = db(), now = Date.now(), staff = [...s.employees].filter(e => e.active !== false || (s.payments || []).some(p => p.empId === e.id))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    const owed = new Map(staff.map(e => [e.id, Pay.payHistory(s, s.payments, e.id, now).overdue]));
-    const emp = ui.payEmp && empById(ui.payEmp);
-    const picker = html`<div class="row"><select style="max-width:360px" data-change="payEmp" aria-label="Choose employee">
-        <option value="">Choose employee…</option>
-        ${staff.map(e => html`<option value="${e.id}" ${ui.payEmp === e.id ? 'selected' : ''}>${e.name}${owed.get(e.id) > 0 ? ` · overdue ${money(owed.get(e.id))}` : ''}</option>`)}
-      </select></div>`;
-    if(!emp) return picker;
-    const h = Pay.payHistory(s, s.payments, emp.id, now);
-    return html`${picker}
-      <div class="paysum ${h.overdue > 0 ? 'late' : 'ok'}">${h.overdue > 0 ? html`Overdue <b>${money(h.overdue)}</b>` : html`Nothing overdue`}</div>
-      <div class="pweeks">${h.weeks.length ? h.weeks.map(w => html`<div class="pweek">
+    const list = payInfo(), total = list.reduce((t, x) => t + x.h.overdue, 0), owing = list.filter(x => x.h.overdue > 0).length;
+    return html`<div class="row"><input type="search" placeholder="Search employee" value="${ui.payQuery}" data-input="paySearch" aria-label="Search employee" style="max-width:420px"></div>
+      <p class="owedline">Owed to staff: <b>${money(total)}</b> · ${owing} ${owing === 1 ? 'person' : 'people'} owed</p>
+      <div class="plist" id="payList">${Views.payList(list)}</div>`;
+  },
+  payList(list = payInfo()){
+    const q = ui.payQuery.trim().toLowerCase(), shown = list.filter(x => !q || x.e.name.toLowerCase().includes(q));
+    if(!shown.length) return html`<p class="muted">${q ? 'No matches.' : 'No employees yet.'}</p>`;
+    return html`${shown.map(x => Views.payCard(x))}`;
+  },
+  payCard({ e, h, since, lastPaid }){
+    const open = ui.payOpen === e.id;
+    const sub = [since ? `Owes since ${dayLong(since)}` : 'Nothing overdue', lastPaid ? `last paid ${dayLong(lastPaid)}` : ''].filter(Boolean).join(' · ');
+    return html`<div class="pcard ${open ? 'open' : ''}">
+      <button class="phead" data-act="payOpen" data-id="${e.id}" aria-expanded="${open}">
+        <span class="pwho"><b>${e.name}</b><small>${sub}</small></span>
+        <b class="pamt ${h.overdue > 0 ? 'due' : 'clear'}">${money(h.overdue)}</b></button>
+      ${open ? Views.payBody(e, h) : ''}</div>`;
+  },
+  payBody(e, h){
+    const tracked = h.weeks.filter(w => w.tracked), ended = tracked.filter(w => w.ended);
+    const earned = ended.reduce((t, w) => t + w.ac + w.c, 0), paid = ended.reduce((t, w) => t + w.acPaid + w.cPaid, 0);
+    const thisWeek = tracked.find(w => !w.ended);
+    const parts = [...tracked].reverse().flatMap(w => [['bank', 'AC Pay', w.acLeft, w.acPaid], ['cash', 'C Pay', w.cLeft, w.cPaid]]
+      .filter(([, , left]) => left > 0).map(([m, name, left, given]) => ({ w, m, name, left, given })));
+    const paidWeeks = h.weeks.filter(w => w.payments.length).slice(0, 8);
+    const today = ymd(Date.now());
+    return html`<div class="pbody">
+      <div class="psum">
+        <div><span>Earned</span><span>${money(earned)}</span></div>
+        <div><span>Paid</span><span>−${money(paid)}</span></div>
+        <div class="tot"><span>Owing</span><span>${money(h.overdue)}</span></div>
+        ${thisWeek?.left > 0 ? html`<div class="muted"><span>This week so far (not due yet)</span><span>${money(thisWeek.left)}</span></div>` : ''}
+      </div>
+      <form data-submit="payTicked" data-emp="${e.id}">
+        <h4>Unpaid: tick the ones paid</h4>
+        ${parts.length ? html`<div class="pticks">${parts.map(x => html`<label class="ptick">
+            <input type="checkbox" name="part" value="${x.w.week}|${x.m}">
+            <span class="pt-main"><b>${x.name}</b> · ${fmtWeek(x.w.week)} <small>· ${x.w.ended ? (x.given > 0 ? 'part paid' : 'overdue') : 'this week'}</small></span>
+            <span class="pt-amt">${money(x.left)}</span></label>`)}</div>
+          <div class="grid pair"><div><label for="ptOn">Paid on</label><input id="ptOn" type="date" name="paidOn" value="${today}" max="${today}"></div>
+            <div><label for="ptAll">&nbsp;</label><button type="button" class="sm" id="ptAll" data-act="payTickAll">Tick all</button></div></div>
+          <button class="inv wide" type="submit">✓ Mark ticked paid</button>`
+        : html`<p class="muted">Nothing unpaid. All caught up.</p>`}
+      </form>
+      <form data-submit="payRecord" data-emp="${e.id}">
+        <h4>Record a payment</h4>
+        <div class="grid pair">
+          <div><label for="prAmt">Amount</label><input id="prAmt" name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" value="${parts[0]?.left ?? ''}" required></div>
+          <div><label for="prOn">Date</label><input id="prOn" name="paidOn" type="date" value="${today}" max="${today}" required></div>
+          <div><label for="prM">Paid as</label><select id="prM" name="method">${e.payType === 'fixed' ? '' : html`<option value="bank" ${parts[0]?.m === 'bank' ? 'selected' : ''}>AC Pay (bank)</option>`}<option value="cash" ${parts[0]?.m === 'cash' ? 'selected' : ''}>C Pay (cash)</option></select></div>
+          <div><label for="prW">For the week</label><select id="prW" name="week">${(tracked.length ? tracked : h.weeks).map(w => html`<option value="${w.week}" ${w.week === parts[0]?.w.week ? 'selected' : ''}>${fmtWeek(w.week, true)}</option>`)}
+            ${h.weeks.length ? '' : html`<option value="${ymd(startOfWeek(new Date()))}">${fmtWeek(startOfWeek(new Date()), true)}</option>`}</select></div>
+        </div>
+        <label for="prNote">Reference (optional)</label><input id="prNote" name="note" maxlength="200" autocomplete="off">
+        <button class="wide" type="submit" style="margin-top:12px">Record payment</button>
+      </form>
+      ${paidWeeks.length ? html`<h4>Paid weeks <small class="muted">· tap a part to set it unpaid</small></h4>
+        <div class="pweeks">${paidWeeks.map(w => html`<div class="pweek">
           <div class="pwhead"><b>${fmtWeek(w.week)}</b><span>${w.row ? html`${fmtHM(w.row.paid)} h · <b>${money(w.row.net)}</b>` : ''}</span></div>
-          <div class="pchips">${payChip(w, 'bank')}${payChip(w, 'cash')}</div></div>`)
-        : html`<p class="muted">No pay yet.</p>`}</div>`;
+          <div class="pchips">${payChip(w, 'bank', e.id)}${payChip(w, 'cash', e.id)}</div></div>`)}</div>` : ''}
+    </div>`;
+  },
+
+  // Requests from My Portal: clock-time adjustments and leave, accepted or declined here.
+  requests(){
+    const s = db(), kind = ui.reqKind, f = ui.reqFilter;
+    const adj = s.adjustRequests || [], leave = s.leaveRequests || [];
+    const all = kind === 'leave' ? leave : adj, list = f === 'all' ? all : all.filter(r => r.status === f);
+    const n = l => l.filter(r => r.status === 'pending').length;
+    const seg = (act, items, cur) => html`<div class="seg" role="tablist">${items.map(([k, l]) => html`<button role="tab" aria-selected="${k === cur}" class="${k === cur ? 'on' : ''}" data-act="${act}" data-k="${k}">${l}</button>`)}</div>`;
+    return html`${seg('reqKind', [['adjust', `Adjustments${n(adj) ? ` (${n(adj)})` : ''}`], ['leave', `Leave${n(leave) ? ` (${n(leave)})` : ''}`]], kind)}
+      ${seg('reqFilter', [['pending', 'Pending'], ['approved', 'Approved'], ['declined', 'Declined'], ['all', 'All']], f)}
+      <div class="reqs">${list.length ? list.map(r => kind === 'leave' ? Views.leaveCard(r) : Views.adjCard(r))
+        : html`<p class="muted">No ${f === 'all' ? '' : STATUS_LABEL[f].toLowerCase() + ' '}${kind === 'leave' ? 'leave requests' : 'adjustment requests'}.</p>`}</div>`;
+  },
+  adjCard(r){
+    const span = (a, b) => a == null ? 'no shift' : `${fmtTime(a)}–${b == null ? 'still on' : fmtTime(b)}`;
+    return html`<div class="reqcard">
+      <div class="rq-head"><b>${empName(r.empId)}</b>${statusTag(r.status)}</div>
+      <div class="rq-day">${dayLong(r.day)}</div>
+      <div class="rq-times"><span><small>Was</small><b>${span(r.origIn, r.origOut)}</b></span><span class="arrow">→</span><span><small>Asked for</small><b>${span(r.newIn, r.newOut)}</b></span></div>
+      <p class="rq-note">“${r.note}”</p>
+      ${r.reason ? html`<p class="rq-reason">Reason: ${r.reason}</p>` : ''}
+      <div class="rq-foot"><small class="muted">Sent ${fmtStamp(r.createdAt)}</small>
+        ${r.status === 'pending' ? html`<span class="row tight"><button class="sm" data-act="reqDecline" data-kind="adjust" data-id="${r.id}">Decline</button><button class="sm inv" data-act="reqApprove" data-kind="adjust" data-id="${r.id}">Accept</button></span>` : ''}</div>
+    </div>`;
+  },
+  leaveCard(r){
+    return html`<div class="reqcard">
+      <div class="rq-head"><b>${empName(r.empId)}</b>${statusTag(r.status)}</div>
+      <div class="rq-day">${leaveLabel(r.type)} · ${dayLong(r.start)}${r.end !== r.start ? html` – ${dayLong(r.end)}` : ''} <small class="muted">(${leaveDays(r)} day${leaveDays(r) === 1 ? '' : 's'})</small></div>
+      ${r.note ? html`<p class="rq-note">“${r.note}”</p>` : ''}
+      ${r.reason ? html`<p class="rq-reason">Reason: ${r.reason}</p>` : ''}
+      <div class="rq-foot"><small class="muted">Sent ${fmtStamp(r.createdAt)}</small>
+        ${r.status === 'pending' ? html`<span class="row tight"><button class="sm" data-act="reqDecline" data-kind="leave" data-id="${r.id}">Decline</button><button class="sm inv" data-act="reqApprove" data-kind="leave" data-id="${r.id}">Accept</button></span>` : ''}</div>
+    </div>`;
   },
 
   // Adjustment: pick one employee, then fix their 7 days for the week.
@@ -929,6 +1124,9 @@ const Actions = {
   openAdmin: () => Admin.loginModal(),
   openStaff: () => Staff.open(),
   staffLogout: () => Staff.logout(),
+  staffTab: d => { Staff.tab = d.k; Staff.render(); window.scrollTo(0, 0); },
+  staffWeek: d => Staff.loadWeek(d.k),
+  staffAdjust: () => Staff.adjustModal(),
   modalCancel: () => Modal.close(false),
   logout: () => Admin.logout(),
   print: () => window.print(),
@@ -958,9 +1156,26 @@ const Actions = {
   delAdj: async d => {
     if(await RemoteStore.call('del', `/api/admin/adjustments/${d.id}`)) Dialogs.adjust(d.emp);
   },
+  payOpen: d => {
+    ui.payOpen = ui.payOpen === d.id ? null : d.id; Admin.render();
+    if(ui.payOpen) $(`.pcard.open`)?.scrollIntoView({ block: 'nearest' });
+  },
+  payTickAll: (d, el) => {
+    const boxes = $$('input[name="part"]', el.closest('form')), all = boxes.every(b => b.checked);
+    boxes.forEach(b => { b.checked = !all; });
+  },
+  reqKind: d => { ui.reqKind = d.k; Admin.render(); },
+  reqFilter: d => { ui.reqFilter = d.k; Admin.render(); },
+  reqApprove: async d => {
+    const r = await RemoteStore.call('post', `/api/admin/${d.kind === 'leave' ? 'leave' : 'adjust'}-requests/${d.id}/approve`, {});
+    if(r) undoToast(d.kind === 'leave' ? 'Leave accepted' : 'Adjustment accepted: timesheet updated');
+  },
+  reqDecline: d => Modal.open(html`<form data-submit="reqDeclineOk" data-kind="${d.kind}" data-id="${d.id}"><h2 id="modalTitle">Decline request</h2>
+    <label for="rqReason">Reason (optional, the employee sees it)</label><input id="rqReason" name="reason" maxlength="200" autocomplete="off" autofocus>
+    <div class="row" style="margin-top:18px"><button class="inv" type="submit">Decline</button><button type="button" data-act="modalCancel">Cancel</button></div></form>`),
   payMark: async d => {
     const paid = d.k === '1', name = d.method === 'bank' ? 'AC Pay' : 'C Pay';
-    const r = await RemoteStore.call('post', '/api/admin/payments/mark', { empId: ui.payEmp, week: d.week, method: d.method, paid });
+    const r = await RemoteStore.call('post', '/api/admin/payments/mark', { empId: d.emp, week: d.week, method: d.method, paid });
     if(r?.changed) undoToast(`${name} ${paid ? 'paid' : 'set unpaid'}`);
   },
   payslip: d => downloadFile(`/api/admin/export/payslips.pdf?${weekParam()}&emp=${encodeURIComponent(d.id)}`),
@@ -1032,8 +1247,9 @@ const Changes = {
 
   weekPick: el => { if(el.value){ ui.weekStart = startOfWeek(new Date(el.value + 'T00:00')); Admin.render(); } },
   shiftFilter: el => { ui.shiftFilter = el.value; Admin.render(); },
-  payEmp: el => { ui.payEmp = el.value; Admin.render(); },
-  staffWeek: el => { Staff.week = el.value; Staff.render(); },
+  staffWeekPick: el => { if(el.value) Staff.loadWeek(el.value); },
+  staffAdjDay: el => { if(el.value) Staff.adjDay(el.value); },
+  staffAdjShift: el => Staff.adjShift(el.value),
   importFile: el => {
     const file = el.files[0]; if(!file) return;
     const fr = new FileReader();
@@ -1052,6 +1268,7 @@ const Changes = {
 
 let auditT;
 const Inputs = {
+  paySearch: el => { ui.payQuery = el.value; const box = $('#payList'); if(box) box.innerHTML = Views.payList(); },
   empSearch: el => { ui.empQuery = el.value; $('#empRows').innerHTML = Views.empRows(); },
   auditSearch: el => { ui.auditQuery = el.value; clearTimeout(auditT); auditT = setTimeout(Admin.loadAudit, 250); }
 };
@@ -1066,6 +1283,22 @@ const Forms = {
   },
 
 
+  payTicked: async (fd, form) => {
+    const items = fd.getAll('part').map(v => { const [week, method] = String(v).split('|'); return { week, method }; });
+    if(!items.length) return Toast.show('Tick at least one week', {ms:2200});
+    const r = await RemoteStore.call('post', '/api/admin/payments/mark-many', { empId: form.dataset.emp, items, paidOn: fd.get('paidOn') || ymd(Date.now()) });
+    if(r?.changed) undoToast(`${r.changed} marked paid`);
+  },
+  payRecord: async (fd, form) => {
+    const body = { empId: form.dataset.emp, amount: fd.get('amount'), paidOn: fd.get('paidOn'), method: fd.get('method'), week: fd.get('week'), note: String(fd.get('note') ?? '').trim() };
+    if(await RemoteStore.call('post', '/api/admin/payments', body)) undoToast('Payment recorded');
+  },
+  reqDeclineOk: async (fd, form) => {
+    const { kind, id } = form.dataset;
+    Modal.close(true);
+    const r = await RemoteStore.call('post', `/api/admin/${kind === 'leave' ? 'leave' : 'adjust'}-requests/${id}/decline`, { reason: String(fd.get('reason') ?? '').trim() });
+    if(r) undoToast('Request declined');
+  },
   confirmOk: fd => {
     if(Modal.typed && fd.get('typed') !== Modal.typed) return Toast.show(`Type ${Modal.typed} exactly to confirm`, {ms:2200});
     Modal.close(true);
@@ -1081,6 +1314,20 @@ const Forms = {
     }
     Kiosk.reset(false);
     await Staff.open();
+  },
+  staffAdjustSend: async fd => {
+    const body = { day: fd.get('day'), shiftId: fd.get('shiftId') || null, newIn: fd.get('newIn'), newOut: fd.get('newOut'), note: String(fd.get('note') ?? '').trim() };
+    try{ await api.post('/api/staff/adjust-requests', body); }
+    catch(e){ if(e.status === 401) return Staff.signedOut(); return Toast.show(e.message, {ms:3500}); }
+    Modal.close(true); Toast.show('Request sent. Your manager will check it.', {ms:3000});
+    Staff.reloadRequests();
+  },
+  staffLeave: async (fd, form) => {
+    const body = { type: fd.get('type'), start: fd.get('start'), end: fd.get('end'), note: String(fd.get('note') ?? '').trim() };
+    try{ await api.post('/api/staff/leave-requests', body); }
+    catch(e){ if(e.status === 401) return Staff.signedOut(); return Toast.show(e.message, {ms:3500}); }
+    form.reset(); Toast.show('Leave request sent', {ms:2500});
+    Staff.reloadRequests();
   },
   adminLogin: async fd => {
     const msg = $('#loginMsg');
@@ -1193,7 +1440,7 @@ function bindEvents(){
     if(ui.view === 'admin') return Admin.refresh();
     if(ui.view !== 'staff') return Kiosk.loadInfo();
     if(Modal.isOpen()) return;
-    if(await Staff.load()) Staff.render(); else { ui.view = 'kiosk'; render(); Staff.loginModal('Signed out — please sign in again'); }
+    if(await Staff.load()) Staff.render(); else Staff.signedOut();
   };
   document.addEventListener('visibilitychange', onFocus);
   window.addEventListener('focus', onFocus);
@@ -1205,7 +1452,7 @@ async function boot(){
   bindEvents();
   await Kiosk.loadInfo();
   render();
-  if(location.hash === '#me') Staff.open();     // staff phone bookmark: straight to My pay (or its sign-in)
+  if(location.hash === '#me') Staff.open();     // staff phone bookmark: straight to My Portal (or its sign-in)
   setInterval(() => {
     const now = Date.now();
     if(ui.view === 'kiosk') Kiosk.tick(now); else if(ui.view === 'admin') Admin.tick(now);
