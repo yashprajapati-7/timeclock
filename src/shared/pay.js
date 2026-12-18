@@ -104,7 +104,8 @@ export function week(data, ws, now = Date.now()){
     const fixed = (e.fixedItems || []).filter(f => f.from <= key && (!f.to || key <= f.to) && (paid > 0 || salary > 0));
     const sum = (type, list) => list.filter(x => x.type === type).reduce((acc, x) => acc + num(x.amount), 0);
     const allow = sum('allowance', adj) + sum('allowance', fixed), deduct = sum('deduction', adj) + sum('deduction', fixed);
-    rows.push({ e, shifts, days, total, ded, paid, h1, h2, r1, r2, p1, p2, acFixed, gross, salary, fixed, allow, deduct,
+    const items = [...fixed, ...adj].map(x => ({ type: x.type, label: x.label, amount: num(x.amount) }));
+    rows.push({ e, shifts, days, total, ded, paid, h1, h2, r1, r2, p1, p2, acFixed, gross, salary, fixed, items, allow, deduct,
       net: gross + allow - deduct, open, late, lateMin });
   }
   return rows;
@@ -124,6 +125,17 @@ export function split(r){
   if(c < 0){ ac += c; c = 0; }
   if(ac < 0) ac = 0;
   return { ac: cents(ac), c: cents(Math.max(0, c)) };
+}
+
+// How the split is worked out, for showing it: what each part starts from, and how much of the deductions
+// (e.g. rent) comes off C Pay (cash) and how much off AC Pay. Same rule as split().
+export function splitDetail(r, tier = 24){
+  const { ac, c } = split(r), names = (r.items || []).filter(x => x.type === 'deduction').map(x => x.label).filter(Boolean);
+  const dedName = names.length ? [...new Set(names)].join(' + ') : 'deductions';
+  if(r.e.payType === 'fixed') return { cashOnly: true, ac, c, cBase: cents(r.gross), allow: cents(r.allow), fromCash: cents(r.deduct), fromAc: 0, dedName };
+  const acBase = cents(r.gross - r.p2), cBase = cents(r.p2), fromCash = cents(Math.min(r.deduct, Math.max(0, cBase)));
+  const acLabel = r.e.payType === 'salary' ? 'Weekly salary' : r.acFixed != null ? `Fixed AC Pay (first ${tier}h)` : `First ${tier}h pay`;
+  return { cashOnly: false, acLabel, tier, h2: r.h2, r2: r.r2, ac, c, acBase, cBase, allow: cents(r.allow), fromCash, fromAc: cents(Math.min(r.deduct - fromCash, acBase + r.allow)), dedName };
 }
 
 // First pay week that counts towards "overdue": the setting, else the first week anyone clocked in or was paid,

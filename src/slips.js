@@ -1,6 +1,6 @@
 // Payment slips: when payments are recorded, a copy of what they pay for (each week's hours by day, rates and the
 // AC Pay / C Pay split) is saved with them, so the slip reads the same later even if rates or shifts change.
-import { payWeek, shift as calcShift } from './shared/pay.js';
+import { payWeek, shift as calcShift, splitDetail } from './shared/pay.js';
 import { ymd, addDays } from './shared/format.js';
 import * as R from './repo.js';
 
@@ -23,7 +23,7 @@ export function slipData(data, payments, emp, paid, { paidOn, note = '', now = D
     return { week, days, hours: r?.paid ?? 0, payType: emp.payType, tier: Number(st.tierHours) || 0,
       h1: r?.h1 ?? 0, h2: r?.h2 ?? 0, r1: r?.r1 ?? 0, r2: r?.r2 ?? 0, p1: r?.p1 ?? 0, p2: r?.p2 ?? 0, acFixed: r?.acFixed ?? null,
       salary: r?.salary ?? null, allow: r?.allow ?? 0, deduct: r?.deduct ?? 0, gross: r?.gross ?? 0, net: r?.net ?? 0,
-      ac: w.ac, c: w.c, bank: sum('bank'), cash: sum('cash'),
+      ac: w.ac, c: w.c, split: r ? splitDetail(r, Number(st.tierHours) || 0) : null, bank: sum('bank'), cash: sum('cash'),
       left: cents(Math.max(0, w.ac + w.c - w.acPaid - w.cPaid - sum('bank') - sum('cash'))) };
   });
   const bank = cents(paid.filter(p => p.method === 'bank').reduce((a, p) => a + p.amount, 0));

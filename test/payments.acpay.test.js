@@ -34,6 +34,13 @@ test('split: AC Pay = first tier hours (or salary) + allowances, C Pay = hours a
   assert.deepEqual(Pay.split(row('hourly', { gross: 300, p1: 100, p2: 200, deduct: 150, net: 150 })), { ac: 100, c: 50 });
   assert.deepEqual(Pay.split(row('hourly', { gross: 640, p1: 571.74, p2: 68.26, deduct: 220, net: 420 })), { ac: 420, c: 0 });
   assert.deepEqual(Pay.split(row('salary', { gross: 900, deduct: 50, net: 850 })), { ac: 850, c: 0 });
+  // The breakdown shown in the app: rent off the cash first, the rest off AC Pay.
+  const r = row('hourly', { gross: 668.91, p1: 571.74, p2: 97.17, h2: 4.4167, r2: 22, acFixed: 571.74, deduct: 220, net: 448.91,
+    items: [{ type: 'deduction', label: 'rent', amount: 220 }] });
+  const x = Pay.splitDetail(r, 24);
+  assert.equal(x.acLabel, 'Fixed AC Pay (first 24h)');
+  assert.deepEqual([x.acBase, x.cBase, x.fromCash, x.fromAc, x.ac, x.c, x.dedName], [571.74, 97.17, 97.17, 122.83, 448.91, 0, 'rent']);
+  assert.deepEqual(Pay.splitDetail(row('fixed', { gross: 100, p1: 100, deduct: 10, net: 90 })), { cashOnly: true, ac: 0, c: 90, cBase: 100, allow: 0, fromCash: 10, fromAc: 0, dedName: 'deductions' });
 });
 
 test('Paid / Unpaid switch records and removes AC Pay and C Pay; undo works', async () => {

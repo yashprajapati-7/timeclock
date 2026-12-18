@@ -356,6 +356,7 @@ const Staff = {
         <tbody>${rows}</tbody>
         <tfoot><tr class="tot"><td class="l" colspan="4">Total hours</td><td>${fmtHM(w.total)}</td></tr></tfoot>
       </table></div>
+      ${p.split && (p.split.fromCash + p.split.fromAc > 0 || p.amount > 0) ? html`<div class="section weekpay"><h4 style="margin:0 0 6px">How your pay is split</h4>${splitHtml(p.split, v => Staff.money(v))}</div>` : ''}
       <div class="section weekpay"><dl class="wsum">
         <div><dt>Pay for this week</dt><dd>${Staff.money(p.amount)}</dd></div>
         <div><dt>Paid</dt><dd>${Staff.money(p.paid)}</dd></div>
@@ -633,8 +634,10 @@ function payChip(w, method, empId){
   if(!(due > 0) && !(given > 0)) return html`<span class="pchip none">${name}<b>–</b></span>`;
   const paid = left <= 0, late = !paid && w.ended && w.tracked;
   const state = paid ? 'PAID' : given > 0 ? `${money(left)} LEFT` : late ? 'OVERDUE' : 'UNPAID';
+  const x = w.row ? Pay.splitDetail(w.row, num(db().settings.tierHours)) : null, off = ac ? x?.fromAc : x?.fromCash;
+  const rent = off > 0 ? ` · after ${x.dedName} ${money(off)}` : '';
   return html`<button class="pchip ${paid ? 'paid' : late ? 'late' : 'open'}" data-act="payMark" data-emp="${empId}" data-week="${w.week}" data-method="${method}" data-k="${paid ? '0' : '1'}"
-    title="Tap to mark ${paid ? 'unpaid' : 'paid'}">${name}<b>${money(due)}</b><span>${state}</span></button>`;
+    title="Tap to mark ${paid ? 'unpaid' : 'paid'}">${name}<b>${money(due)}</b><span>${state}${rent}</span></button>`;
 }
 
 // Payments list data: each employee's pay history, oldest overdue week and last payment date; most owed first.
@@ -672,8 +675,11 @@ function slipHtml(sl){
           : w.payType === 'fixed' ? line(`${w.hours.toFixed(2)}h × ${M(w.r1)}`, M(w.p1 + w.p2))
           : html`${line(`First ${w.tier}h (${w.h1.toFixed(2)}h)`, w.acFixed != null ? html`${M(w.p1)} <small class="muted">fixed</small>` : html`${M(w.p1)} <small class="muted">× ${M(w.r1)}</small>`)}
             ${line(`After ${w.tier}h (${w.h2.toFixed(2)}h)`, html`${M(w.p2)} <small class="muted">× ${M(w.r2)}</small>`)}`}
-        ${w.allow ? line('+ Allowances', M(w.allow)) : ''}${w.deduct ? line('− Deductions', '−' + M(w.deduct)) : ''}
+        ${w.allow ? line('+ Allowances', M(w.allow)) : ''}${w.deduct ? line(`− ${w.split?.dedName ?? 'Deductions'}`, '−' + M(w.deduct)) : ''}
         ${line('Pay for the week', M(w.ac + w.c), 'tot')}
+      </tbody></table>
+      ${w.split ? html`<h4>How the pay is split</h4>${splitHtml(w.split, M)}` : ''}
+      <table class="slip-sum"><tbody>
         ${w.bank ? line('Paid · AC Pay (bank)', M(w.bank)) : ''}${w.cash ? line('Paid · C Pay (cash)', M(w.cash)) : ''}
         ${w.left > 0 ? line('Still to pay for this week', M(w.left)) : ''}
       </tbody></table></div>`)}
@@ -704,9 +710,25 @@ function weekHoursHtml(e, week){
   });
   return html`<table class="slip-days"><thead><tr><th class="l">Day</th><th>In</th><th>Out</th><th>Break</th><th>Hours</th></tr></thead>
     <tbody>${rows}</tbody><tfoot><tr class="tot"><td class="l" colspan="4">Hours worked</td><td>${fmtHM(w?.row?.paid ?? 0)}</td></tr></tfoot></table>
+    <h4 class="subhead">How the pay is split</h4>${w?.row ? splitHtml(Pay.splitDetail(w.row, num(s.settings.tierHours)), money) : ''}
     <table class="slip-sum"><tbody><tr><td class="l">Pay for the week</td><td>${money((w?.ac ?? 0) + (w?.c ?? 0))}</td></tr>
       <tr><td class="l">Paid</td><td>${money((w?.acPaid ?? 0) + (w?.cPaid ?? 0))}</td></tr>
       <tr class="tot"><td class="l">Still to pay</td><td>${money(w?.left ?? 0)}</td></tr></tbody></table>`;
+}
+// How AC Pay (bank) and C Pay (cash) are worked out, with the rent / deductions shown: off the cash first, the rest off AC Pay.
+function splitHtml(x, M){
+  if(!x) return '';
+  const row = (k, v, cls = '') => html`<tr class="${cls}"><td class="l">${k}</td><td>${v}</td></tr>`;
+  const neg = v => '−' + M(v);
+  const note = x.fromCash + x.fromAc > 0 ? html`<p class="splitnote">${x.dedName} ${M(x.fromCash + x.fromAc)} comes off the cash first${x.fromAc > 0 ? html`; cash only covered ${M(x.fromCash)}, so the other ${M(x.fromAc)} came off AC Pay` : ''}.</p>` : '';
+  if(x.cashOnly) return html`<table class="slip-sum split"><tbody>
+    ${row('Pay for the hours', M(x.cBase))}${x.allow ? row('+ Allowances', M(x.allow)) : ''}${x.fromCash ? row(`− ${x.dedName}`, neg(x.fromCash)) : ''}
+    ${row('C Pay (cash)', M(x.c), 'tot')}</tbody></table>${note}`;
+  return html`<table class="slip-sum split"><tbody>
+    ${row(x.acLabel, M(x.acBase))}${x.allow ? row('+ Allowances', M(x.allow)) : ''}${x.fromAc ? row(`− ${x.dedName} (rest)`, neg(x.fromAc)) : ''}
+    ${row('AC Pay (bank)', M(x.ac), 'tot')}
+    ${row(x.h2 != null ? `After ${x.tier}h · ${num(x.h2).toFixed(2)}h × ${M(x.r2)}` : `After ${x.tier}h`, M(x.cBase))}${x.fromCash ? row(`− ${x.dedName}`, neg(x.fromCash)) : ''}
+    ${row('C Pay (cash)', M(x.c), 'tot')}</tbody></table>${note}`;
 }
 // The address staff open for My Portal (the server sends /me on to it).
 const portalUrl = () => `${location.origin}/me`;
@@ -844,8 +866,10 @@ const Views = {
     const tracked = h.weeks.filter(w => w.tracked), ended = tracked.filter(w => w.ended);
     const earned = ended.reduce((t, w) => t + w.ac + w.c, 0), paid = ended.reduce((t, w) => t + w.acPaid + w.cPaid, 0);
     const thisWeek = tracked.find(w => !w.ended);
-    const parts = [...tracked].reverse().flatMap(w => [['bank', 'AC Pay', w.acLeft, w.acPaid], ['cash', 'C Pay', w.cLeft, w.cPaid]]
-      .filter(([, , left]) => left > 0).map(([m, name, left, given]) => ({ w, m, name, left, given })));
+    const tier = num(db().settings.tierHours);
+    const parts = [...tracked].reverse().flatMap(w => { const x = w.row ? Pay.splitDetail(w.row, tier) : null;
+      return [['bank', 'AC Pay', w.acLeft, w.acPaid, x?.fromAc], ['cash', 'C Pay', w.cLeft, w.cPaid, x?.fromCash]]
+        .filter(([, , left]) => left > 0).map(([m, name, left, given, off]) => ({ w, m, name, left, given, off, dedName: x?.dedName })); });
     const paidWeeks = h.weeks.filter(w => w.payments.length).slice(0, 8);
     const today = ymd(Date.now()), slips = (db().slips || []).filter(x => x.empId === e.id).slice(0, 12);
     const worked = h.weeks.filter(w => w.row && (w.row.paid > 0 || w.ac + w.c > 0)).slice(0, 10);
@@ -867,7 +891,7 @@ const Views = {
         <h4>Unpaid: tick the ones paid</h4>
         ${parts.length ? html`<div class="pticks">${parts.map(x => html`<label class="ptick">
             <input type="checkbox" name="part" value="${x.w.week}|${x.m}">
-            <span class="pt-main"><b>${x.name}</b> · ${fmtWeek(x.w.week)} <small>· ${x.w.ended ? (x.given > 0 ? 'part paid' : 'overdue') : 'this week'}</small></span>
+            <span class="pt-main"><b>${x.name}</b> · ${fmtWeek(x.w.week)} <small>· ${x.w.ended ? (x.given > 0 ? 'part paid' : 'overdue') : 'this week'}${x.off > 0 ? ` · after ${x.dedName} ${money(x.off)}` : ''}</small></span>
             <span class="pt-amt">${money(x.left)}</span></label>`)}</div>
           <div class="grid pair"><div><label for="ptOn">Paid on</label><input id="ptOn" type="date" name="paidOn" value="${today}" max="${today}"></div>
             <div><label for="ptAll">&nbsp;</label><button type="button" class="sm" id="ptAll" data-act="payTickAll">Tick all</button></div></div>

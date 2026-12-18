@@ -9,7 +9,7 @@ import { ymd, startOfWeek, addDays, addDaysYmd, fmtDay } from '../shared/format.
 import { leaveLabel } from '../shared/requests.js';
 import { verifyPin } from '../auth/hash.js';
 import { STAFF_COOKIE, STAFF_PERSIST_DAYS, createStaffSession, touchStaffSession, destroyStaffSession, purgeStaffSessions, parseCookies } from '../auth/sessions.js';
-import { calcAll, payHistory, payWeek } from '../shared/pay.js';
+import { calcAll, payHistory, payWeek, splitDetail } from '../shared/pay.js';
 
 export function requireStaff({ db, clock }){
   return (req, res, next) => {
@@ -93,6 +93,7 @@ export function staffRoutes(ctx){
     // Pay for this week: what it comes to, what was paid (and when) and what is left.
     const w = payWeek(loadData(db), listPayments(db), e.id, ws, now);
     const pay = { amount: w ? w.ac + w.c : 0, paid: w ? w.acPaid + w.cPaid : 0, left: w?.left ?? 0,
+      split: w?.row ? splitDetail(w.row, Number(st.tierHours) || 0) : null,
       payments: (w?.payments ?? []).map(p => ({ paidOn: p.paidOn, method: p.method, amount: p.amount })) };
     res.json({ week: ymd(ws), today: ymd(now), days, total: days.reduce((t, d) => t + d.hours, 0), pay });
   });

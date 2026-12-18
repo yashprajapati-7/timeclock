@@ -82,7 +82,7 @@ Each employee is on one of three kinds of pay (Employees → Pay type):
 - **Fixed salary**: the weekly salary (paid as AC Pay).
 - **Cash**: their cash rate × every hour (all C Pay).
 
-So a week is split into **AC Pay** (bank) = the fixed amount (or first-24h pay, or salary) plus allowances, and **C Pay** (cash) = pay for the hours after 24 minus deductions such as rent, or all of it for cash staff. A deduction comes off the cash first; only what the cash cannot cover comes off AC Pay.
+So a week is split into **AC Pay** (bank) = the fixed amount (or first-24h pay, or salary) plus allowances, and **C Pay** (cash) = pay for the hours after 24 minus deductions such as rent, or all of it for cash staff. A deduction comes off the cash first; only what the cash cannot cover comes off AC Pay. The app shows how each week is split (**How the pay is split**: e.g. fixed AC Pay − the rest of the rent = AC Pay; hours after 24 − rent = C Pay) in the week's days in Payments, on the payment slip and in My Portal, and the unpaid / paid parts say "after rent $…".
 
 **Owing** is everything still to pay for weeks that have finished. It counts from Settings → Payments → **Overdue counted from** (a Monday); left empty, it counts from the first week anyone clocked in (or was paid), so no worked week is left out. If older weeks were already paid outside the app, set that date to the first week not yet paid. Payments are kept in backups, and an employee with payment history can only be set Inactive, not deleted.
 
