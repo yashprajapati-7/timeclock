@@ -36,7 +36,7 @@ test('split: AC Pay = first tier hours (or salary) + allowances − deductions, 
 
 test('Paid / Unpaid switch records and removes AC Pay and C Pay; undo works', async () => {
   const { a, ann, fay } = await setup();
-  assert.deepEqual((await mark(a, ann, 'bank', true)).body, { ok: true, changed: 1 });
+  assert.deepEqual((await mark(a, ann, 'bank', true)).body, { ok: true, changed: 1, slipId: 1 });
   assert.deepEqual((await mark(a, ann, 'bank', true)).body, { ok: true, changed: 0 }, 'already paid: nothing added');
   await mark(a, ann, 'cash', true);
   let p = await payments(a);

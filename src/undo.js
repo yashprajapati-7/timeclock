@@ -13,6 +13,7 @@ const snap = {
   payments: (db, id) => db.get('SELECT * FROM payments WHERE id = ?', Number(id)) ?? null,
   adjust_requests: (db, id) => db.get('SELECT * FROM adjust_requests WHERE id = ?', Number(id)) ?? null,
   leave_requests: (db, id) => db.get('SELECT * FROM leave_requests WHERE id = ?', Number(id)) ?? null,
+  pay_slips: (db, id) => db.get('SELECT * FROM pay_slips WHERE id = ?', Number(id)) ?? null,
 };
 
 // Upsert a whole row image by its own column names (stays correct as migrations add columns).
@@ -42,6 +43,10 @@ const restore = {
   leave_requests(db, id, row){
     if(!row) return db.run('DELETE FROM leave_requests WHERE id = ?', Number(id));
     upsertRow(db, 'leave_requests', row);
+  },
+  pay_slips(db, id, row){
+    if(!row) return db.run('DELETE FROM pay_slips WHERE id = ?', Number(id));
+    upsertRow(db, 'pay_slips', row);
   },
   shifts: (db, id, row) => row ? saveShift(db, row) : deleteShift(db, id),
   adjustments(db, id, row){

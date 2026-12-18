@@ -11,6 +11,7 @@ import { normalizeBackup, importBackup, exportBackup } from '../backup.js';
 import { ensureAdminPin } from './auth.js';
 import { clamp, fmtDay, hm, money, ymd, startOfWeek } from '../shared/format.js';
 import { snapshotBefore } from '../snapshot.js';
+import { recordWithSlip, dropEmptySlips } from '../slips.js';
 
 export function adminRoutes({ db, clock, undo, mailer, backupDir }){
   const r = Router();
@@ -27,7 +28,7 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
   r.get('/state', (req, res) => {
     res.json({ settings: R.publicSettings(db), employees: R.listEmployees(db), shifts: R.listShifts(db),
       adj: R.listAdjustments(db), roster: R.listRoster(db), payments: R.listPayments(db), undoLabel: undo.label(req.session.key),
-      adjustRequests: R.listAdjustRequests(db), leaveRequests: R.listLeaveRequests(db),
+      adjustRequests: R.listAdjustRequests(db), leaveRequests: R.listLeaveRequests(db), slips: R.listSlips(db),
       mailConfigured: !!mailer?.configured });
   });
 
@@ -84,6 +85,7 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
       for(const a of db.all('SELECT id FROM adjustments WHERE emp_id = ?', e.id)) touch('adjustments', a.id);
       for(const x of db.all('SELECT id FROM roster WHERE emp_id = ?', e.id)) touch('roster', x.id);
       for(const p of db.all('SELECT id FROM payments WHERE emp_id = ?', e.id)) touch('payments', p.id);
+      for(const x of db.all('SELECT id FROM pay_slips WHERE emp_id = ?', e.id)) touch('pay_slips', x.id);
       for(const x of db.all('SELECT id FROM adjust_requests WHERE emp_id = ?', e.id)) touch('adjust_requests', x.id);
       for(const x of db.all('SELECT id FROM leave_requests WHERE emp_id = ?', e.id)) touch('leave_requests', x.id);
       for(const sh of db.all('SELECT id FROM shifts WHERE emp_id = ?', e.id)) touch('shifts', sh.id);
@@ -184,13 +186,12 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
   r.post('/payments', (req, res) => {
     const emp = mustGet(R.getEmployee, req.body?.empId, 'Employee');
     const p = validatePayment(req.body, emp);
-    let id;
+    let out;
     change(req, 'Record payment', touch => {
-      id = R.addPayment(db, p, clock());
-      touch('payments', id, { created: true });
+      out = recordWithSlip(db, touch, emp, [p], { paidOn: p.paidOn, note: p.note, now: clock() });
       return payLabel(p);
     });
-    res.json({ id });
+    res.json({ id: out.ids[0], slipId: out.slipId });
   });
 
   // Paid / Unpaid toggle for one part of a pay week: AC Pay (bank) or C Pay (cash).
@@ -207,13 +208,15 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
       const left = method === 'bank' ? w.acLeft : w.cLeft;
       if(!(left > 0)) return res.json({ ok: true, changed: 0 });
       const p = validatePayment({ empId: emp.id, week, method, amount: left, paidOn: ymd(clock()), note: `${name} marked paid` }, emp);
-      change(req, `${name} paid`, touch => { const id = R.addPayment(db, p, clock()); touch('payments', id, { created: true }); return payLabel(p); });
-      return res.json({ ok: true, changed: 1 });
+      let slipId;
+      change(req, `${name} paid`, touch => { ({ slipId } = recordWithSlip(db, touch, emp, [p], { paidOn: p.paidOn, now: clock() })); return payLabel(p); });
+      return res.json({ ok: true, changed: 1, slipId });
     }
     const rows = w.payments.filter(p => p.method === method);
     if(!rows.length) return res.json({ ok: true, changed: 0 });
     change(req, `${name} unpaid`, touch => {
       for(const p of rows){ touch('payments', p.id); R.deletePayment(db, p.id); }
+      dropEmptySlips(db, touch, rows.map(p => p.slipId));
       return `${emp.name}: ${name} for week of ${week} set unpaid`;
     });
     res.json({ ok: true, changed: rows.length });
@@ -239,11 +242,12 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
     }
     if(!list.length) return res.json({ ok: true, changed: 0 });
     const total = list.reduce((a, p) => a + p.amount, 0);
+    let slipId;
     change(req, 'Mark paid', touch => {
-      for(const p of list){ const id = R.addPayment(db, p, clock()); touch('payments', id, { created: true }); }
+      ({ slipId } = recordWithSlip(db, touch, emp, list, { paidOn: list[0].paidOn, note, now: clock() }));
       return `${emp.name}: ${list.length} part(s), ${money(total, R.getSettings(db).currency)} on ${paidOn}`;
     });
-    res.json({ ok: true, changed: list.length });
+    res.json({ ok: true, changed: list.length, slipId });
   });
 
   r.delete('/payments/:id', (req, res) => {
@@ -251,10 +255,14 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
     change(req, 'Remove payment', touch => {
       touch('payments', p.id);
       R.deletePayment(db, p.id);
+      dropEmptySlips(db, touch, [p.slip_id]);
       return payLabel(p);
     });
     res.json({ ok: true });
   });
+
+  // One payment slip in full (the list in /state has only the summary).
+  r.get('/slips/:id', (req, res) => res.json(mustGet(R.getSlip, req.params.id, 'Payment slip')));
 
   // ----- Staff requests (My Portal) -----
   const pending = (getter, id, what) => {
@@ -327,7 +335,7 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
     if(req.body?.confirm !== 'ERASE') throw new ValidationError('Type ERASE to confirm');
     snapshotBefore(db, backupDir, 'erase', clock());
     db.tx(() => {
-      for(const t of ['breaks', 'adjustments', 'roster', 'payments', 'shifts', 'employees', 'settings', 'audit']) db.run(`DELETE FROM ${t}`);
+      for(const t of ['breaks', 'adjustments', 'roster', 'payments', 'pay_slips', 'shifts', 'employees', 'settings', 'audit']) db.run(`DELETE FROM ${t}`);
     });
     await ensureAdminPin(db, clock());
     audit('Erase all data');

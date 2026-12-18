@@ -539,6 +539,36 @@ dl.details dd{margin:0;font-weight:600;text-align:right;word-break:break-word}
 .modal .tag{border:0;border-radius:999px;padding:2px 9px;background:#f3f4f6}
 .toast{border:0;outline:0;border-radius:14px;background:#111827;box-shadow:0 10px 30px rgba(16,24,40,.25);font-weight:600}
 .toast button{border-radius:999px;box-shadow:none;text-transform:none;letter-spacing:0}
+
+/* Payment slips and hours by week */
+#app.admin .linkbtn,.linkbtn{all:unset;cursor:pointer;color:#1d4ed8;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.linkbtn:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px;border-radius:4px}
+.pweektable td.late{color:#b91c1c;font-weight:700}
+.sliplist{display:grid;gap:8px;margin:8px 0 4px}
+.slipitem,#app.admin .slipitem{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;color:#111827;font:inherit;cursor:pointer;text-transform:none;letter-spacing:0}
+.slipitem:hover{background:#f9fafb}
+.slipitem span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.slipitem small{color:#6b7280;font-weight:400}
+.slip{color:#111827;font-size:14px}
+.slip-head{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #111827;padding-bottom:10px;margin-bottom:10px}
+.slip-head>div{display:flex;flex-direction:column;gap:2px}
+.slip-no{text-align:right}
+.slip-co{font-size:18px}
+.slip-who{font-size:16px;margin-bottom:8px}
+.slip-week h4{margin:14px 0 6px;font-size:14px}
+.slip table{width:100%;border-collapse:collapse;margin:0 0 8px;background:#fff}
+.modal .slip-days th,.modal .slip-days td,.modal .slip-sum td{padding:6px 8px;border:0;border-bottom:1px solid #e5e7eb;text-align:right;font-size:13px;white-space:nowrap}
+.modal .slip-days th:first-child,.modal .slip-days td.l,.modal .slip-sum td.l{text-align:left;white-space:normal}
+.modal .slip-days th{background:#f9fafb;color:#6b7280;font-weight:600;font-size:12px}
+.slip-days th{background:#f9fafb;color:#6b7280;font-weight:600;font-size:12px}
+.slip-days tr.off td{color:#9ca3af}
+.modal .slip-days tfoot td,.modal .slip-sum tr.tot td{font-weight:700;border-top:2px solid #111827;background:#fff}
+.slip-total{margin-top:10px}
+@media print{
+  body.printslip #app,body.printslip .toast,body.printslip #toast{display:none!important}
+  body.printslip .modal{position:static;background:none;padding:0;display:block;overflow:visible}
+  body.printslip .modal .box{box-shadow:none;border:0;max-width:none;width:auto;margin:0;padding:0}
+}
 </style>
 </head>
 <body>

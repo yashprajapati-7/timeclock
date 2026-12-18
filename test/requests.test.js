@@ -105,7 +105,7 @@ test('mark ticked paid: several weeks and parts in one undoable action', async (
   for(const day of [19, 20, 21, 22]) await a.post('/api/admin/shifts').send({ empId: ann, in: d(2026, 10, day, 9), out: d(2026, 10, day, 17), breaks: [] });
   const r = await a.post('/api/admin/payments/mark-many').send({ empId: ann, paidOn: '2026-10-30',
     items: [{ week: '2026-10-19', method: 'bank' }, { week: '2026-10-19', method: 'cash' }, { week: WEEK, method: 'bank' }, { week: WEEK, method: 'bank' }] });
-  assert.deepEqual(r.body, { ok: true, changed: 3 }, 'duplicates ignored');
+  assert.deepEqual(r.body, { ok: true, changed: 3, slipId: 1 }, 'duplicates ignored');
   let pays = (await state(a)).payments;
   assert.equal(pays.length, 3);
   assert.ok(pays.every(p => p.paidOn === '2026-10-30'));

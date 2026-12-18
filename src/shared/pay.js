@@ -48,20 +48,22 @@ export function paidSpan(sh, st, now = Date.now()){
 }
 
 // One shift's numbers. total = actual time worked; span = paid span; paid = span − break deduction.
+// Exact shifts (from EXACT_FROM) count to the second; earlier ones count whole minutes, as they were paid.
 export function shift(sh, st, now = Date.now()){
-  const end = sh.out ?? now;
-  const totalMin = Math.max(0, Math.round((end - sh.in) / MIN));
+  const end = sh.out ?? now, exact = exactTimes(sh);
+  const mins = ms => exact ? Math.max(0, ms) / MIN : Math.max(0, Math.round(ms / MIN));
+  const totalMin = mins(end - sh.in);
   const p = paidSpan(sh, st, now);
-  const spanMin = Math.max(0, Math.round((p.paidOut - p.paidIn) / MIN));
+  const spanMin = mins(p.paidOut - p.paidIn);
   // Breaks count only where they fall inside the paid span (with no roster that is the whole shift).
   const actual = sh.breaks.reduce((a, b) => {
     const s = Math.max(b.start, p.paidIn), e = Math.min(b.end ?? now, p.paidOut);
-    return a + Math.max(0, Math.round((e - s) / MIN));
+    return a + mins(e - s);
   }, 0);
   const policy = policyBreak(spanMin / 60, st.breakRules);
-  // From breakRoundFrom on, only the break actually taken counts (nearest 5 min); earlier shifts keep the break mode.
+  // From breakRoundFrom on, only the break actually taken counts (nearest 5 min; exact from EXACT_FROM); earlier shifts keep the break mode.
   const rounded = st.breakRoundFrom && ymd(sh.in) >= st.breakRoundFrom;
-  const ded = Math.min(spanMin, rounded ? (exactTimes(sh) ? actual : roundBreak(actual))
+  const ded = Math.min(spanMin, rounded ? (exact ? actual : roundBreak(actual))
     : st.breakMode === 'policy' ? policy : st.breakMode === 'actual' ? actual : Math.max(policy, actual));
   return { total: totalMin / 60, actual, policy, ded, paid: (spanMin - ded) / 60, open: sh.out == null,
     paidIn: p.paidIn, paidOut: p.paidOut, span: spanMin / 60, lateMin: p.lateMin, earlyMin: p.earlyMin, overMin: p.overMin,
@@ -122,9 +124,13 @@ export function split(r){
   return { ac: cents(ac), c: cents(Math.max(0, c)) };
 }
 
-// First pay week that counts towards "overdue": the setting, else the first week with any payment, else this week.
-export function payTrackFrom(settings, payments, now = Date.now()){
-  return settings.payTrackFrom || (payments || []).map(p => p.week).sort()[0] || ymd(startOfWeek(now));
+// First pay week that counts towards "overdue": the setting, else the first week anyone clocked in or was paid,
+// else this week. (Not just "the first payment": with no payment recorded yet, earlier worked weeks must still show as owed.)
+export function payTrackFrom(settings, payments, now = Date.now(), shifts = []){
+  if(settings.payTrackFrom) return settings.payTrackFrom;
+  const firstIn = shifts.reduce((m, s) => Math.min(m, s.in), Infinity);
+  const firsts = [...(payments || []).map(p => p.week), ...(firstIn < Infinity ? [ymd(startOfWeek(firstIn))] : [])].sort();
+  return firsts[0] || ymd(startOfWeek(now));
 }
 
 // One employee's pay week: AC/C due, what was given (bank → AC, cash → C) and what is left.
@@ -136,7 +142,7 @@ export function payWeek(data, payments, empId, ws, now = Date.now()){
   const mine = (payments || []).filter(p => p.empId === empId && p.week === key);
   const given = m => cents(mine.filter(p => p.method === m).reduce((a, p) => a + p.amount, 0));
   const { ac, c } = r ? split(r) : { ac: 0, c: 0 }, acPaid = given('bank'), cPaid = given('cash');
-  const thisWeek = ymd(startOfWeek(now)), from = payTrackFrom(data.settings, payments, now);
+  const thisWeek = ymd(startOfWeek(now)), from = payTrackFrom(data.settings, payments, now, data.shifts);
   return { week: key, row: r, ac, c, acPaid, cPaid, acLeft: cents(Math.max(0, ac - acPaid)), cLeft: cents(Math.max(0, c - cPaid)),
     left: cents(Math.max(0, ac + c - acPaid - cPaid)), payments: mine,
     tracked: key >= from, ended: key < thisWeek, has: !!(r && hasPay(r)) || mine.length > 0 };
@@ -145,7 +151,7 @@ export function payWeek(data, payments, empId, ws, now = Date.now()){
 // Every tracked week (and the last `back` weeks) for one employee, newest first, plus the overdue total
 // (what is still to pay for weeks that have finished).
 export function payHistory(data, payments, empId, now = Date.now(), { back = 8 } = {}){
-  const thisWeek = ymd(startOfWeek(now)), from = payTrackFrom(data.settings, payments, now);
+  const thisWeek = ymd(startOfWeek(now)), from = payTrackFrom(data.settings, payments, now, data.shifts);
   let key = [from, addDaysYmd(thisWeek, -7 * back)].sort()[0];
   const weeks = [];
   for(; key <= thisWeek; key = addDaysYmd(key, 7)){

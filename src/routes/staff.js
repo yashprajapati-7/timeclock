@@ -3,7 +3,7 @@
 import { Router } from 'express';
 import { HttpError } from '../errors.js';
 import { getSettings, getEmployee, findStaffLogin, addAudit, loadData, listPayments, listShifts, getShift,
-  listAdjustRequests, addAdjustRequest, listLeaveRequests, addLeaveRequest, pendingCount } from '../repo.js';
+  listAdjustRequests, addAdjustRequest, listLeaveRequests, addLeaveRequest, pendingCount, listSlips, getSlip } from '../repo.js';
 import { validateAdjustRequest, validateLeaveRequest } from '../validate.js';
 import { ymd, startOfWeek, addDays, addDaysYmd, fmtDay } from '../shared/format.js';
 import { leaveLabel } from '../shared/requests.js';
@@ -89,6 +89,14 @@ export function staffRoutes(ctx){
       d.shifts.push({ id: sh.id, in: sh.in, out: sh.out, paid: c.paid });
     }
     res.json({ week: ymd(ws), today: ymd(now), days, total: days.reduce((t, d) => t + d.hours, 0) });
+  });
+
+  // Own payment slips: the list, and one in full (only their own).
+  r.get('/slips', staff, (req, res) => res.json(listSlips(db, req.staff.emp.id)));
+  r.get('/slips/:id', staff, (req, res) => {
+    const sl = getSlip(db, req.params.id);
+    if(!sl || sl.empId !== req.staff.emp.id) throw new HttpError(404, 'Payment slip not found');
+    res.json(sl);
   });
 
   r.get('/requests', staff, (req, res) => {

@@ -15,8 +15,8 @@ export const DEFAULT_SETTINGS = {
   roundGraceMin: 6,         // …within ±6 min of the rostered time
   roundStepMin: 15,         // otherwise round in 15-minute steps
   roundFrom: null,          // Monday from which rounding applies; null = not yet in effect (past weeks never re-priced)
-  payTrackFrom: null,
-  kioskIps: [],             // internet addresses the clock may be used from; [] = any       // Monday from which unpaid weeks count as overdue; null = first week with a payment (pay.js payTrackFrom)
+  payTrackFrom: null,       // Monday from which unpaid weeks count as overdue; null = first week with a shift or payment (pay.js payTrackFrom)
+  kioskIps: [],             // internet addresses the clock may be used from; [] = any
 };
 // Settings that may leave the server; adminPinHash never does.
 export const PUBLIC_SETTINGS = Object.keys(DEFAULT_SETTINGS);
@@ -125,13 +125,27 @@ export function addAdjustment(db, a){
 export const deleteAdjustment = (db, id) => db.run('DELETE FROM adjustments WHERE id = ?', Number(id));
 
 // ----- Payments (cash / bank given to staff, per pay week) -----
-const toPayment = r => ({ id: r.id, empId: r.emp_id, week: r.week_start, paidOn: r.paid_on, method: r.method, amount: r.amount, note: r.note, createdAt: r.created_at });
+const toPayment = r => ({ id: r.id, empId: r.emp_id, week: r.week_start, paidOn: r.paid_on, method: r.method, amount: r.amount, note: r.note, createdAt: r.created_at,
+  slipId: r.slip_id ?? null });
 export const listPayments = db => db.all('SELECT * FROM payments ORDER BY week_start, paid_on, id').map(toPayment);
 export const getPayment = (db, id) => db.get('SELECT * FROM payments WHERE id = ?', Number(id)) ?? null;
 export const addPayment = (db, p, now) => Number(db.run(
   'INSERT INTO payments (emp_id, week_start, paid_on, method, amount, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
   [p.empId, p.week, p.paidOn, p.method, p.amount, p.note ?? '', p.createdAt ?? now]).lastInsertRowid);
 export const deletePayment = (db, id) => db.run('DELETE FROM payments WHERE id = ?', Number(id));
+export const setPaymentSlip = (db, id, slipId) => db.run('UPDATE payments SET slip_id = ? WHERE id = ?', [slipId, Number(id)]);
+
+// ----- Payment slips (a saved copy of what was paid and the hours behind it) -----
+const toSlip = (r, full) => ({ id: r.id, empId: r.emp_id, paidOn: r.paid_on, total: r.total, createdAt: r.created_at,
+  ...(full ? { data: JSON.parse(r.data) } : { weeks: JSON.parse(r.data).weeks.map(w => w.week) }) });
+export const listSlips = (db, empId) => (empId
+  ? db.all('SELECT * FROM pay_slips WHERE emp_id = ? ORDER BY paid_on DESC, id DESC', empId)
+  : db.all('SELECT * FROM pay_slips ORDER BY paid_on DESC, id DESC')).map(r => toSlip(r, false));
+export const getSlip = (db, id) => { const r = db.get('SELECT * FROM pay_slips WHERE id = ?', Number(id)); return r ? toSlip(r, true) : null; };
+export const addSlip = (db, s, now) => Number(db.run('INSERT INTO pay_slips (emp_id, paid_on, total, data, created_at) VALUES (?, ?, ?, ?, ?)',
+  [s.empId, s.paidOn, s.total, JSON.stringify(s.data), now]).lastInsertRowid);
+export const deleteSlip = (db, id) => db.run('DELETE FROM pay_slips WHERE id = ?', Number(id));
+export const slipPaymentCount = (db, slipId) => db.get('SELECT COUNT(*) n FROM payments WHERE slip_id = ?', Number(slipId)).n;
 export const employeeHasPayments = (db, empId) => !!db.get('SELECT 1 x FROM payments WHERE emp_id = ? LIMIT 1', empId);
 
 // ----- Roster ('YYYY-MM-DD|empId' -> [{id,type,start,end}], like adjustments) -----

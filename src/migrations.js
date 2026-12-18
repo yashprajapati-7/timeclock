@@ -92,4 +92,13 @@ export const migrations = [
     CHECK(end_day >= start_day));
   CREATE INDEX leave_requests_emp ON leave_requests(emp_id, start_day);
   `,
+  // 8: payment slips. Each time payments are recorded, a slip is saved with a copy of the hours and amounts
+  // it covers (data, JSON), so it reads the same later even if rates or shifts change. AUTOINCREMENT: slip numbers are never reused.
+  `
+  CREATE TABLE pay_slips (id INTEGER PRIMARY KEY AUTOINCREMENT,
+    emp_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    paid_on TEXT NOT NULL, total REAL NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
+  CREATE INDEX pay_slips_emp ON pay_slips(emp_id, paid_on);
+  ALTER TABLE payments ADD COLUMN slip_id INTEGER;
+  `,
 ];

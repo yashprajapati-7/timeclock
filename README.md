@@ -68,13 +68,13 @@ When **Break rounding starts** (Settings → Break rules) is set to a Monday, sh
 
 Employees → open the person → **Delete**. This works even when they have shifts or payments: everything that belongs to them (shifts, breaks, payments, adjustments, roster) is removed with them, so their hours drop out of every report. If they have history you must type `DELETE` to confirm. **Undo** straight afterwards brings it all back. To keep their history instead, set them **Inactive**.
 
-## Adjustment
-
-The **Adjustment** tab (formerly Shifts) shows one employee at a time: choose them from the dropdown and you see their 7 days for the week, each day with its rostered time, the shifts worked, break and paid hours. **+ Add** on a day starts a shift at that day's rostered times (or 9:00); **Edit** and **✕** fix or remove a shift.
-
 ## Payments
 
-The **Payments** tab shows one employee at a time (choose them from the dropdown; anyone owed money shows "overdue" there). Each pay week is split in two:
+The **Payments** tab lists every employee by name with what they are owed. Tap a name to open it:
+
+- **Hours worked by week**: hours, pay, paid and still to pay for each week. Tap a week to see each day (clock-in, clock-out, break, hours).
+- **Earned / Paid / Owing**, the unpaid AC Pay / C Pay parts to tick and **Mark ticked paid**, **Record a payment** of any amount, and the paid weeks (tap a part to set it unpaid).
+- **Payment slips**: every time a payment is recorded (ticked, recorded or switched to Paid), a numbered **payment slip** is saved in the database. It keeps a copy of the hours by day, rates, pay for each week and what was paid by bank and cash, so it reads the same later even if rates or shifts change. Open it to view or **Print / Save PDF**. Staff see their own slips in My Portal → My Pay. Setting a payment unpaid (or removing it) removes its slip when none of its payments are left; Undo brings it back.
 
 Each employee is on one of three kinds of pay (Employees → Pay type):
 
@@ -84,9 +84,7 @@ Each employee is on one of three kinds of pay (Employees → Pay type):
 
 So a week is split into **AC Pay** (bank) = the fixed amount (or first-24h pay, or salary) plus allowances, minus deductions, and **C Pay** (cash) = pay for the hours after 24, or all of it for cash staff.
 
-Tap **Paid** or **Unpaid** next to each part. Paid records what is left of that part as one payment dated today; Unpaid removes that part's payments (both can be undone). **+ Part payment** records a smaller amount, e.g. some cash on Friday and the rest later.
-
-**Overdue** is everything still to pay for weeks that have finished, listed by week with the same Paid / Unpaid switches. It counts from Settings → Payments → **Overdue counted from** (a Monday); left empty, it counts from the first week a payment was recorded, so older history is not shown as owed. Payments are kept in backups, and an employee with payment history can only be set Inactive, not deleted.
+**Owing** is everything still to pay for weeks that have finished. It counts from Settings → Payments → **Overdue counted from** (a Monday); left empty, it counts from the first week anyone clocked in (or was paid), so no worked week is left out. If older weeks were already paid outside the app, set that date to the first week not yet paid. Payments are kept in backups, and an employee with payment history can only be set Inactive, not deleted.
 
 ## Clock-in locations (IP addresses)
 
@@ -94,7 +92,7 @@ Admin → Settings → **Clock-in locations** lists the internet (IP) addresses 
 
 ## Exact clock times
 
-From Monday 14 December 2026 on, clock-in, clock-out and breaks count to the exact minute: nothing is rounded and nothing is matched to the roster (`EXACT_FROM` in `src/shared/pay.js`). Earlier weeks keep the nearest-5-minute rounding they were paid with, so past pay and payments do not change. The break rules in Settings still decide how much break is deducted.
+From Monday 14 December 2026 on, clock-in, clock-out and breaks count exactly (to the second): nothing is rounded and nothing is matched to the roster (`EXACT_FROM` in `src/shared/pay.js`). Earlier weeks keep the nearest-5-minute rounding they were paid with, so past pay and payments do not change. The break rules in Settings still decide how much break is deducted.
 
 ## Staff app (My Portal)
 
@@ -102,7 +100,7 @@ Staff use **My Portal** on their phone. In the employee's details set a **Login 
 
 My Portal has four tabs:
 
-- **My Pay**: their total balance (still to be paid, with the overdue part), **Last week** / **This week** or any week from the date box, and a timesheet of date and hours worked with the week total. **Request adjustment** asks to change one day's clock-in and clock-out (current times are filled in; a note is required). Nothing changes until an admin accepts it; their requests show below with Pending / Approved / Declined.
+- **My Pay**: their total balance (still to be paid, with the overdue part), **Last week** / **This week** or any week from the date box, and a timesheet of date and hours worked with the week total. **My payment slips** lists every payment with its slip. **Request adjustment** asks to change one day's clock-in and clock-out (current times are filled in; a note is required). Nothing changes until an admin accepts it; their requests show below with Pending / Approved / Declined.
 - **My Details**: their details, read only (ask the manager to change them).
 - **Request Leave**: leave type, start and end date and a note; their leave requests with status. The leave types are listed in one place, `src/shared/requests.js` (`LEAVE_TYPES`).
 - **My Rewards**: a placeholder, ready for points and rewards later.

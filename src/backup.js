@@ -95,7 +95,7 @@ export async function importBackup(db, json, { now = Date.now() } = {}){
   const pinHash = await adminHashFrom(d.settings);
   const defaultPin = d.settings.defaultPin ?? (d.settings.adminPin == null || String(d.settings.adminPin) === '0000');
   db.tx(() => {
-    for(const t of ['breaks', 'adjustments', 'roster', 'payments', 'shifts', 'employees', 'settings', 'audit', 'sessions']) db.run(`DELETE FROM ${t}`);
+    for(const t of ['breaks', 'adjustments', 'roster', 'payments', 'pay_slips', 'shifts', 'employees', 'settings', 'audit', 'sessions']) db.run(`DELETE FROM ${t}`);
     d.employees.forEach((e, i) => createEmployee(db, e, i));
     for(const s of d.shifts) saveShift(db, s);
     for(const [key, list] of Object.entries(d.adj)){
