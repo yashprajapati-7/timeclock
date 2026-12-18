@@ -25,13 +25,15 @@ async function setup(){
 const payments = async a => (await a.get('/api/admin/state')).body.payments;
 const mark = (a, empId, method, paid, week = WEEK) => a.post('/api/admin/payments/mark').send({ empId, week, method, paid });
 
-test('split: AC Pay = first tier hours (or salary) + allowances − deductions, C Pay = hours after; fixed rate all cash', () => {
+test('split: AC Pay = first tier hours (or salary) + allowances, C Pay = hours after − deductions; fixed rate all cash', () => {
   const row = (payType, o) => ({ e: { payType }, gross: 0, p1: 0, p2: 0, allow: 0, deduct: 0, net: 0, ...o });
-  assert.deepEqual(Pay.split(row('hourly', { gross: 840, p1: 600, p2: 240, allow: 20, deduct: 5, net: 855 })), { ac: 615, c: 240 });
+  assert.deepEqual(Pay.split(row('hourly', { gross: 840, p1: 600, p2: 240, allow: 20, deduct: 5, net: 855 })), { ac: 620, c: 235 }, 'rent comes off cash');
   assert.deepEqual(Pay.split(row('fixed', { gross: 100, p1: 100, net: 100 })), { ac: 0, c: 100 });
   assert.deepEqual(Pay.split(row('salary', { gross: 900, net: 900 })), { ac: 900, c: 0 });
-  // A deduction bigger than the AC part comes off the C part.
-  assert.deepEqual(Pay.split(row('hourly', { gross: 300, p1: 100, p2: 200, deduct: 150, net: 150 })), { ac: 0, c: 150 });
+  // A deduction bigger than the C part takes the rest off the AC part.
+  assert.deepEqual(Pay.split(row('hourly', { gross: 300, p1: 100, p2: 200, deduct: 150, net: 150 })), { ac: 100, c: 50 });
+  assert.deepEqual(Pay.split(row('hourly', { gross: 640, p1: 571.74, p2: 68.26, deduct: 220, net: 420 })), { ac: 420, c: 0 });
+  assert.deepEqual(Pay.split(row('salary', { gross: 900, deduct: 50, net: 850 })), { ac: 850, c: 0 });
 });
 
 test('Paid / Unpaid switch records and removes AC Pay and C Pay; undo works', async () => {

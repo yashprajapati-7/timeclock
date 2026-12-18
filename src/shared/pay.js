@@ -115,12 +115,14 @@ export const hasPay = r => r.paid > 0 || (r.salary ?? 0) > 0 || r.allow > 0 || r
 
 // ----- AC Pay (bank) and C Pay (cash) -----
 const cents = v => Math.round(v * 100) / 100;
-// AC Pay = pay for the first tierHours (or the fixed AC amount, or the salary) plus allowances − deductions; C Pay = pay for the hours after.
+// AC Pay = pay for the first tierHours (or the fixed AC amount, or the salary) plus allowances; C Pay = pay for the hours after.
+// Deductions (e.g. rent) come off C Pay (cash) first; only what cash cannot cover comes off AC Pay.
 // Fixed-rate staff are paid all in cash.
 export function split(r){
   if(r.e.payType === 'fixed') return { ac: 0, c: cents(Math.max(0, r.net)) };
-  let ac = r.gross - r.p2 + r.allow - r.deduct, c = r.p2;
-  if(ac < 0){ c += ac; ac = 0; }
+  let ac = r.gross - r.p2 + r.allow, c = r.p2 - r.deduct;
+  if(c < 0){ ac += c; c = 0; }
+  if(ac < 0) ac = 0;
   return { ac: cents(ac), c: cents(Math.max(0, c)) };
 }
 
