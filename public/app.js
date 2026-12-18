@@ -317,10 +317,27 @@ const Staff = {
   }
 };
 
+// Up to two initials for the logo badge: "GJ06 Bakery" -> "GB".
+const initials = name => String(name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'TC';
+
 // ---------- Admin ----------
 const Admin = {
   lastActive: 0, refreshedAt: 0, lockUntil: 0,
   tabs: [['dashboard','Dashboard'],['roster','Roster'],['report','Weekly Report'],['shifts','Adjustment'],['employees','Employees'],['payments','Payments'],['audit','Audit Log'],['settings','Settings']],
+  // Line icons (Lucide, ISC licence) shown above each tab name.
+  icons: {
+    dashboard: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+    roster: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/>',
+    report: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+    shifts: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    employees: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    payments: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+    audit: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>'
+  },
+  icon: k => new Safe(`<svg class="ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Admin.icons[k]}</svg>`),
   loginModal(){
     const locked = Date.now() < Admin.lockUntil;
     Modal.open(html`<form data-submit="adminLogin"><h2 id="modalTitle">Admin access</h2>
@@ -353,13 +370,18 @@ const Admin = {
     const s = db(), undoLabel = RemoteStore.undoLabel;
     app.className = 'admin'; app.dataset.tab = ui.tab;   // per-tab colour accent
     app.innerHTML = html`
-      <header class="bar noprint"><div class="brand">${s.settings.company}<span class="hide-sm"> · Admin</span></div>
+      <div class="topnav noprint">
+      <header class="bar"><div class="brand"><span class="logo" aria-hidden="true">${initials(s.settings.company)}</span><span class="bname">${s.settings.company}</span><span class="role hide-sm">Admin</span></div>
         <div class="row tight">
-          ${undoLabel ? html`<button class="sm" data-act="undo" title="Undo: ${undoLabel}" aria-label="Undo ${undoLabel}">↶<span class="hide-sm"> Undo ${trunc(undoLabel, 18)}</span></button>` : ''}
-          <button class="sm inv" data-act="logout">Lock<span class="hide-sm"> · Back to clock</span></button>
+          ${undoLabel ? html`<button class="sm ghost" data-act="undo" title="Undo: ${undoLabel}" aria-label="Undo ${undoLabel}">${Admin.icon('undo')}<span class="hide-sm">Undo ${trunc(undoLabel, 18)}</span></button>` : ''}
+          <button class="sm dark" data-act="logout" title="Lock and go back to the clock">${Admin.icon('lock')}<span>Lock</span></button>
         </div></header>
-      <nav class="tabs noprint" role="tablist">${Admin.tabs.map(([k, l]) => html`<button role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? 'on' : ''}" style="--tab:var(--c-${k});--tab-soft:var(--c-${k}-soft)" data-act="tab" data-k="${k}">${l}</button>`)}</nav>
+      <nav class="tabs" role="tablist">${Admin.tabs.map(([k, l]) => html`<button role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? 'on' : ''}" style="--tab:var(--c-${k});--tab-soft:var(--c-${k}-soft)" data-act="tab" data-k="${k}">${Admin.icon(k)}<span>${l}</span></button>`)}</nav>
+      </div>
       <main class="wrap">${Views[ui.tab]()}</main>`;
+    // On phones the tab bar scrolls sideways: keep the open tab visible.
+    const on = $('.tabs .on'), bar = on?.parentElement;
+    if(bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
     tickLive();
   },
   async loadAudit(){

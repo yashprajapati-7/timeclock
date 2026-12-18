@@ -7,7 +7,7 @@
 <title>Time Clock</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#000;--paper:#fff;--muted:#666;--soft:#f0f0f0;--warn:#c4001a;color-scheme:light}
 
@@ -46,14 +46,38 @@
 #app.admin[data-tab="audit"]{--accent-soft:var(--c-audit-soft)}
 #app.admin[data-tab="settings"]{--accent-soft:var(--c-settings-soft)}
 #app.admin{min-height:100vh;background:linear-gradient(var(--accent-soft),#fff 320px)}
-#app.admin .bar{background:var(--accent);color:var(--on-accent);border-bottom:0}
-#app.admin .bar button{background:#fff;color:var(--accent);border-color:#fff;box-shadow:none}
-#app.admin .bar button.inv{background:transparent;color:#fff}
-#app.admin .brand::before{background:#fff}
-/* Every tab shows its own colour before it is clicked; the open tab is solid. */
-#app.admin .tabs{border-bottom:4px solid var(--accent);background:#fff;gap:6px;padding:8px 8px 0}
-#app.admin .tabs button{background:var(--tab-soft);color:var(--tab);border:2px solid var(--tab);border-bottom:0;border-radius:10px 10px 0 0;box-shadow:none}
-#app.admin .tabs button.on{background:var(--tab);color:var(--on-accent)}
+/* Admin header: white, sticky, logo + actions on top, icon-over-name tabs below. */
+#app.admin .topnav{position:-webkit-sticky;position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #e5e7eb;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+#app.admin .bar{background:#fff;color:#111827;border-bottom:1px solid #f1f2f4;padding:12px 20px}
+#app.admin .brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;letter-spacing:-.01em;text-transform:none}
+#app.admin .brand::before{content:none}
+#app.admin .brand .logo{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#111827;color:#fff;font-size:13px;font-weight:700;letter-spacing:.02em}
+#app.admin .brand .bname{overflow:hidden;text-overflow:ellipsis}
+#app.admin .brand .role{font-size:12px;font-weight:600;color:#6b7280;background:#f3f4f6;border:1px solid #e5e7eb;padding:2px 8px;border-radius:999px}
+#app.admin .bar{flex-wrap:nowrap}
+#app.admin .bar .row.tight{gap:8px;flex:none}
+#app.admin .brand{flex:1 1 auto;min-width:0}
+#app.admin .bar button{display:inline-flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;padding:8px 14px;border-radius:10px;border:1px solid #e5e7eb;background:#fff;color:#374151;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+#app.admin .bar button:hover{background:#f9fafb}
+#app.admin .bar button.dark{background:#111827;border-color:#111827;color:#fff}
+#app.admin .bar button.dark:hover{background:#1f2937}
+#app.admin .bar button:active{transform:none}
+#app.admin .bar .ico{width:16px;height:16px}
+#app.admin .tabs{position:static;display:flex;gap:4px;padding:6px 12px 0;background:#fff;border:0;overflow-x:auto}
+#app.admin .tabs button{position:relative;flex:1 0 auto;min-width:84px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 12px 12px;border:0;border-radius:10px 10px 0 0;background:transparent;color:#6b7280;box-shadow:none;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+#app.admin .tabs button .ico{width:22px;height:22px}
+#app.admin .tabs button:hover{background:#f9fafb;color:#111827}
+#app.admin .tabs button.on{background:var(--tab-soft);color:#111827}
+#app.admin .tabs button.on .ico{color:var(--tab)}
+#app.admin .tabs button.on::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--tab)}
+#app.admin .tabs button:focus-visible{outline:2px solid var(--tab);outline-offset:-2px}
+@media (max-width:700px){
+  #app.admin .bar{padding:10px 12px}
+  #app.admin .brand{font-size:15px}
+  #app.admin .brand .logo{width:32px;height:32px;font-size:12px}
+  #app.admin .tabs{padding:4px 6px 0;gap:2px}
+  #app.admin .tabs button{min-width:74px;padding:8px 8px 10px;font-size:10px;letter-spacing:.04em}
+}
 #app.admin button,#app.admin .btn{border-color:var(--accent);color:var(--accent);box-shadow:3px 3px 0 var(--accent);border-radius:8px}
 #app.admin button.inv{background:var(--accent);color:var(--on-accent)}
 #app.admin input,#app.admin select{border-color:var(--accent);border-width:2px;border-radius:6px}
@@ -115,7 +139,7 @@ tr.click{cursor:pointer}
 .chip.t-BKYC{background:var(--t-bkyc-bg);color:var(--t-bkyc-fg);border-color:var(--t-bkyc-bd)}
 .chip.t-OFF{background:var(--t-off-bg);color:var(--t-off-fg);border-color:var(--t-off-bd)}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--paper);color:var(--ink);font-family:'Space Mono',ui-monospace,Consolas,monospace;font-size:15px}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:15px;-webkit-font-smoothing:antialiased}
 button,.btn{font:inherit;cursor:pointer;background:var(--paper);color:var(--ink);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:10px 16px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;border-radius:0;display:inline-block;font-size:15px;margin:0}
 button:active,.btn:active{transform:translate(4px,4px);box-shadow:none}
 button.inv{background:var(--ink);color:var(--paper)}
@@ -243,7 +267,7 @@ h2.title{margin:0 0 12px;text-transform:uppercase}
 svg.chart{width:100%;height:auto;display:block}
 svg .c-ink{fill:var(--ink)} svg .c-paper{fill:var(--paper)} svg .c-muted{fill:var(--muted)} svg .c-warn{fill:var(--warn)}
 svg .s-ink{stroke:var(--ink)} svg .s-grid{stroke:var(--muted);stroke-opacity:.35} svg .s-warn{stroke:var(--warn)}
-svg text{font-family:'Space Mono',ui-monospace,monospace;font-size:12px}
+svg text{font-family:'Inter',system-ui,sans-serif;font-size:12px}
 svg .tl-shift{cursor:pointer}
 svg .tl-shift:hover rect{opacity:.8}
 
