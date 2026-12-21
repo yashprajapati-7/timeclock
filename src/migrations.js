@@ -101,4 +101,8 @@ export const migrations = [
   CREATE INDEX pay_slips_emp ON pay_slips(emp_id, paid_on);
   ALTER TABLE payments ADD COLUMN slip_id INTEGER;
   `,
+  // 9: roster cells typed in Time Clock (edit, copy) are marked manual, so the automatic sync from the roster app never overwrites them.
+  `
+  ALTER TABLE roster ADD COLUMN manual INTEGER NOT NULL DEFAULT 0;
+  `,
 ];

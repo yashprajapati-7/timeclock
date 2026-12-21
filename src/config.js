@@ -14,5 +14,7 @@ export function loadConfig(env = process.env) {
     // Number of reverse proxies in front of the app (1 on Railway); false when serving directly.
     trustProxy: Number(env.TRUST_PROXY) || false,
     rosterImportUrl: env.ROSTER_IMPORT_URL || 'https://roster-production-3522.up.railway.app/api/roster',
+    // Minutes between automatic roster syncs from the roster app (0 turns it off).
+    rosterSyncMin: env.ROSTER_SYNC_MIN === undefined ? 10 : Math.max(0, Number(env.ROSTER_SYNC_MIN) || 0),
   };
 }

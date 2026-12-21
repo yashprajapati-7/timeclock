@@ -29,7 +29,7 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
     res.json({ settings: R.publicSettings(db), employees: R.listEmployees(db), shifts: R.listShifts(db),
       adj: R.listAdjustments(db), roster: R.listRoster(db), payments: R.listPayments(db), undoLabel: undo.label(req.session.key),
       adjustRequests: R.listAdjustRequests(db), leaveRequests: R.listLeaveRequests(db), slips: R.listSlips(db),
-      mailConfigured: !!mailer?.configured });
+      mailConfigured: !!mailer?.configured, rosterSync: R.getSettings(db).rosterSync ?? null });
   });
 
   // This browser's internet address as the server sees it (to approve it for clock-in).

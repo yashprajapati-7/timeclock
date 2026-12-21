@@ -6,6 +6,7 @@ import * as R from '../repo.js';
 import { validateRosterEntries } from '../validate.js';
 import { calcAll } from '../shared/pay.js';
 import { planImport, applyImport } from '../roster-import.js';
+import { syncRoster } from '../roster-sync.js';
 import { addDaysYmd, fmtDay, ymd, startOfWeek } from '../shared/format.js';
 
 const realDay = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s)) && ymd(new Date(s + 'T00:00')) === s;
@@ -55,7 +56,7 @@ export function rosterRoutes({ db, clock, undo, fetch: fetchImpl = globalThis.fe
   // Replace a cell, registering removed and created rows with undo.
   const replaceCell = (touch, empId, day, entries) => {
     for(const e of R.getRosterCell(db, empId, day)) touch('roster', e.id);
-    const { addedIds } = R.replaceRosterCell(db, empId, day, entries);
+    const { addedIds } = R.replaceRosterCell(db, empId, day, entries, { manual: true });
     addedIds.forEach(id => touch('roster', id, { created: true }));
   };
 
@@ -106,6 +107,11 @@ export function rosterRoutes({ db, clock, undo, fetch: fetchImpl = globalThis.fe
     }));
   });
 
+  // Bring the roster up to date from the roster app now (the same safe rules as the automatic sync).
+  r.post('/sync', async (req, res) => {
+    res.json(await syncRoster({ db, fetch: fetchImpl, url: rosterImportUrl, now: clock() }));
+  });
+
   // Import from the old roster app (fetched from the configured URL only — never a URL from the request) or uploaded JSON.
   r.post('/import', async (req, res) => {
     const src = req.body?.data ?? await fetchOldRoster(fetchImpl, rosterImportUrl);
@@ -130,7 +136,7 @@ export function rosterRoutes({ db, clock, undo, fetch: fetchImpl = globalThis.fe
 }
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
-async function fetchOldRoster(fetchImpl, url){
+export async function fetchOldRoster(fetchImpl, url){
   let res;
   try{ res = await fetchImpl(url, { signal: AbortSignal.timeout(10000), redirect: 'error', headers: { accept: 'application/json' } }); }
   catch{ throw new HttpError(502, 'Could not reach the old roster app'); }

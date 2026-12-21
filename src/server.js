@@ -7,6 +7,7 @@ import { snapshot, snapshotBeforeMigrate, prune } from './snapshot.js';
 import { addAudit } from './repo.js';
 import { gracefulShutdown } from './shutdown.js';
 import { createMailer } from './mail.js';
+import { startRosterSync } from './roster-sync.js';
 
 const config = loadConfig();
 const db = openDb(config.dbPath);
@@ -32,6 +33,7 @@ const server = createApp({ db, trustProxy: config.trustProxy, rosterImportUrl: c
   console.log(`Database: ${config.dbPath}`);
 });
 
+startRosterSync({ db, url: config.rosterImportUrl, minutes: config.rosterSyncMin });   // timers are unref'd
 const shutdown = gracefulShutdown({ server, db });
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

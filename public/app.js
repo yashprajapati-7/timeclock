@@ -574,6 +574,16 @@ const chipType = t => t === 'BAKERY YC' ? 'BKYC' : t;
 // Save one roster day; asks first when the change re-prices shifts that were already worked.
 // Roster edits are kept as drafts (ui.rosterDraft, "day|empId" → entries) until "Save roster".
 const draftKeys = () => Object.keys(ui.rosterDraft);
+// When the roster was last copied in from the roster app (it syncs by itself every few minutes).
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : fmtDay(new Date(t)); };
+function rosterSyncLine(r){
+  const msg = !r ? 'Roster app: not synced yet.'
+    : !r.ok ? `Roster app: last sync failed ${ago(r.at)} (${r.error || 'unknown error'}).`
+    : `Roster app: synced ${ago(r.at)}${r.lastDay ? ` · roster up to ${r.lastDay.slice(8)}/${r.lastDay.slice(5, 7)}` : ''}.`;
+  const unknown = r?.unknownStaff?.length ? ` Not in Time Clock: ${r.unknownStaff.join(', ')}.` : '';
+  return html`<p class="muted noprint syncline">${msg}${unknown} Days you change here are kept and not overwritten.
+    <button type="button" class="linkbtn" data-act="rosterSync">Sync now</button></p>`;
+}
 function rosterWithDrafts(s){ return { ...s, roster: { ...s.roster, ...ui.rosterDraft } }; }
 function editRosterDraft(entries){
   ui.rosterEdit.entries = entries;
@@ -802,6 +812,7 @@ const Views = {
         <button data-act="rosterPdf">Roster PDF</button>
         <button data-act="rosterClear">Clear week</button>
       </div>
+      ${rosterSyncLine(s.rosterSync)}
       <div class="tablewrap roster-wrap"><table class="roster-grid">
         <thead><tr><th class="rname">Staff</th>${w.days.map((dd, i) => html`<th class="${dd === today ? 'today' : ''}">${DAYS[i]}<br><small>${dd.slice(8)}/${dd.slice(5, 7)}</small></th>`)}<th>Hrs</th></tr></thead>
         <tbody>${w.rows.length ? w.rows.map(r => html`<tr><td class="rname">${r.name}</td>
@@ -1176,6 +1187,10 @@ const Actions = {
     const r = await RemoteStore.call('post', '/api/admin/roster/copy-week', { week });
     if(r) undoToast(`${r.copied} days copied`);
   },
+  rosterSync: async () => {
+    const r = await RemoteStore.call('post', '/api/admin/roster/sync', {});
+    if(r) Toast.show(r.ok ? (r.filled + r.updated ? `Roster updated: ${r.filled + r.updated} day(s) from the roster app` : 'Roster is up to date') : (r.error || r.skippedReason || 'Sync failed'), { ms: 4000 });
+  },
   rosterClear: async () => {
     const week = ymd(ui.weekStart);
     const dry = await api.post('/api/admin/roster/clear-week', { week, dryRun: true }).catch(() => ({ repriced: 0 }));
@@ -1310,8 +1325,9 @@ const Actions = {
   delEmp: async d => {
     const name = empName(d.id), s = db();
     const nShifts = s.shifts.filter(x => x.empId === d.id).length, nPay = (s.payments || []).filter(x => x.empId === d.id).length;
-    const what = [nShifts && `${nShifts} shift(s)`, nPay && `${nPay} payment(s)`].filter(Boolean).join(' and ');
-    const msg = what ? `Delete ${name} and their ${what}? Their hours will no longer show in reports. (You can Undo straight after.)` : `Delete ${name}?`;
+    const nRoster = Object.keys(s.roster || {}).filter(k => k.slice(11) === d.id).length;
+    const what = [nShifts && `${nShifts} shift(s)`, nPay && `${nPay} payment(s)`, nRoster && `${nRoster} roster day(s)`].filter(Boolean).join(', ');
+    const msg = what ? `Delete ${name} and their ${what}? Their hours and roster will no longer show anywhere. To keep them, set Status to Inactive in Edit instead. (You can Undo straight after.)` : `Delete ${name}?`;
     if(!await Modal.confirm(msg, { title: 'Delete employee', ok: 'Delete', typed: what ? 'DELETE' : null })) return;
     if(await RemoteStore.call('del', `/api/admin/employees/${d.id}`)) undoToast(`${name} deleted`);
   },

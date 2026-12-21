@@ -51,6 +51,15 @@ You can also download a portable JSON backup any time from Admin → Settings �
 
 The **Roster** tab is the weekly staff × day grid (Cafe, Bakery, Training, Delivery, Bake, Bakery YC, Off). Tap a day to add shifts: type the time on the number pad (`9.30`, `5`, or `17:00`) and tap **AM** or **PM** next to it or use the presets, press **Done**, then **Save roster** to store the changes. You can also copy a week forward, clear a week, or download the **Roster PDF**. It is the roster to send to staff: one page in the same layout as the old GJ06 roster PDF (logo, "Roaster for;"), with no hours. **Copy employee** copies only the people you tick onto next week.
 
+**Sync from the roster app.** Time Clock copies the roster in from the GJ06 roster app by itself every 10 minutes (and when it starts), so you don't need to import it. The Roster page shows when it last synced and has a **Sync now** link. The rules keep your data safe:
+
+- Today and later days are brought up to date with the roster app.
+- Past days are only filled when they are empty, and never in a week already paid to that person.
+- A day you changed in Time Clock (edited or copied) is never overwritten.
+- Staff who are in the roster app but not in Time Clock are listed and skipped, never added.
+
+Each sync that changes something is written to the audit log as "Roster sync".
+
 Pay does **not** use the roster. When **Rounding starts** (Settings → Pay rules) is set to a Monday, shifts from that week on are paid from the actual clock times, each rounded to the **nearest 5 minutes**:
 
 - Clock-in 9:02 → 9:00, 9:03 → 9:05, 9:07 → 9:05, 9:08 → 9:10.
@@ -138,7 +147,8 @@ Each send is written to the audit log; "Email all payslips" shows when that week
 | `BREVO_API_KEY` | – | Brevo API key for payslip emails (keep it secret; set it as a Railway variable) |
 | `MAIL_FROM` | – | Verified Brevo sender address |
 | `MAIL_FROM_NAME`, `MAIL_REPLY_TO` | – | Optional sender name and reply-to address |
-| `ROSTER_IMPORT_URL` | old roster app | Old roster app address (the import button has been removed from the Roster page) |
+| `ROSTER_IMPORT_URL` | old roster app | Roster app address that the roster is synced from |
+| `ROSTER_SYNC_MIN` | `10` | Minutes between automatic roster syncs; `0` turns the sync off |
 
 Before upgrading a live database the server saves a copy next to it (`timeclock-premigrate-v1-….db`).
 
