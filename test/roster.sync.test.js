@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { makeTestApp, loginAgent } from './helpers.js';
 import * as R from '../src/repo.js';
 import { syncRoster, startRosterSync } from '../src/roster-sync.js';
+import { openDb, migrate } from '../src/db.js';
+import { migrations } from '../src/migrations.js';
 import { loadConfig } from '../src/config.js';
 
 // Fake clock: Fri 30 Oct 2026 12:00 → today is 2026-10-30.
@@ -67,6 +69,26 @@ test('a roster day changed in Time Clock after a sync stays as typed', async () 
   await a.put(`/api/admin/roster/${e1}/2026-11-02`).send({ entries: [{ type: 'OFF' }] });
   await a.post('/api/admin/roster/sync').send({});
   assert.equal(cell(db, e1, '2026-11-02'), 'OFF -');
+});
+
+test('days and weeks cleared in Time Clock are not filled in again', async () => {
+  const { a, db, e1 } = await setup();
+  await a.post('/api/admin/roster/sync').send({});
+  await a.put(`/api/admin/roster/${e1}/2026-10-30`).send({ entries: [] });
+  await a.post('/api/admin/roster/clear-week').send({ week: '2026-11-02' });
+  const r = (await a.post('/api/admin/roster/sync').send({})).body;
+  assert.equal(r.filled + r.updated, 0);
+  assert.equal(cell(db, e1, '2026-10-30'), '');
+  assert.equal(cell(db, e1, '2026-11-02'), '');
+});
+
+test('rosters stored before the sync existed are kept (migration 9)', () => {
+  const db = openDb(':memory:');
+  migrate(db, migrations.slice(0, 8));
+  R.createEmployee(db, { id: 'e1', name: 'AKA', pin: '1111', active: true }, 1);
+  db.run("INSERT INTO roster (emp_id, day, type, position) VALUES ('e1', '2026-11-02', 'OFF', 0)");
+  migrate(db);
+  assert.equal(R.rosterCellIsManual(db, 'e1', '2026-11-02'), true);
 });
 
 test('copied weeks count as typed in Time Clock', async () => {

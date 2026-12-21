@@ -103,6 +103,7 @@ export function rosterRoutes({ db, clock, undo, fetch: fetchImpl = globalThis.fe
       const ids = R.rosterRowIdsInRange(db, days[0], days[6]);
       ids.forEach(id => touch('roster', id));
       db.run('DELETE FROM roster WHERE day >= ? AND day <= ?', [days[0], days[6]]);
+      for(const e of R.listEmployees(db)) for(const day of days) R.markRosterHand(db, e.id, day);   // the sync must not fill them again
       return { detail: `${ids.length} entries in week of ${days[0]}`, extra: { cleared: ids.length } };
     }));
   });

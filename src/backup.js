@@ -102,7 +102,7 @@ export async function importBackup(db, json, { now = Date.now() } = {}){
       const [week, empId] = [key.slice(0, 10), key.slice(11)];
       list.forEach((a, i) => addAdjustment(db, { week, empId, type: a.type, label: String(a.label ?? '—'), amount: Number(a.amount) || 0, position: i }));
     }
-    for(const [key, entries] of Object.entries(d.roster)) replaceRosterCell(db, key.slice(11), key.slice(0, 10), entries);
+    for(const [key, entries] of Object.entries(d.roster)) replaceRosterCell(db, key.slice(11), key.slice(0, 10), entries, { manual: true });
     for(const p of d.payments) addPayment(db, p, now);
     for(const a of [...d.audit].reverse()) addAudit(db, a);
     const rosterImport = d.settings.rosterImport ? { rosterImport: d.settings.rosterImport } : {};

@@ -55,7 +55,7 @@ The **Roster** tab is the weekly staff × day grid (Cafe, Bakery, Training, Deli
 
 - Today and later days are brought up to date with the roster app.
 - Past days are only filled when they are empty, and never in a week already paid to that person.
-- A day you changed in Time Clock (edited or copied) is never overwritten.
+- A day you changed in Time Clock (edited, copied or cleared) is never overwritten or filled in again. Rosters stored before the sync was added are kept too.
 - Staff who are in the roster app but not in Time Clock are listed and skipped, never added.
 
 Each sync that changes something is written to the audit log as "Roster sync".

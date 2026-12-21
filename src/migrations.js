@@ -102,7 +102,11 @@ export const migrations = [
   ALTER TABLE payments ADD COLUMN slip_id INTEGER;
   `,
   // 9: roster cells typed in Time Clock (edit, copy) are marked manual, so the automatic sync from the roster app never overwrites them.
+  // Everything stored before the sync existed counts as manual. roster_hand remembers days changed by hand even when they were cleared.
   `
   ALTER TABLE roster ADD COLUMN manual INTEGER NOT NULL DEFAULT 0;
+  UPDATE roster SET manual = 1;
+  CREATE TABLE roster_hand (emp_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    day TEXT NOT NULL, PRIMARY KEY (emp_id, day));
   `,
 ];

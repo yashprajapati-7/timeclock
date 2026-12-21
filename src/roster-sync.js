@@ -2,7 +2,7 @@
 // without anyone pressing Import. Runs on start and every few minutes (server.js), and from Roster → "Sync now".
 // Safe by design:
 //   - only after a first import has linked the staff (settings.rosterImport); never creates staff
-//   - never overwrites a cell typed in Time Clock (roster.manual = 1)
+//   - never overwrites or refills a cell typed or cleared in Time Clock (roster.manual, roster_hand)
 //   - today and later: brought up to date with the roster app
 //   - past days: only empty cells are filled, and never in a week already paid to that person (keeps paid weeks as paid)
 // Each run is written to the audit log when it changes something; the last result is kept in settings.rosterSync.

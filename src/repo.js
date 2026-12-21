@@ -162,7 +162,9 @@ export function listRoster(db, { from, to } = {}){
 export const getRosterCell = (db, empId, day) =>
   db.all('SELECT * FROM roster WHERE emp_id = ? AND day = ? ORDER BY position, id', [empId, day]).map(toEntry);
 export const rosterCellIsManual = (db, empId, day) =>
-  !!db.get('SELECT 1 x FROM roster WHERE emp_id = ? AND day = ? AND manual = 1 LIMIT 1', [empId, day]);
+  !!db.get('SELECT 1 x FROM roster WHERE emp_id = ? AND day = ? AND manual = 1 LIMIT 1', [empId, day])
+  || !!db.get('SELECT 1 x FROM roster_hand WHERE emp_id = ? AND day = ?', [empId, day]);
+export const markRosterHand = (db, empId, day) => db.run('INSERT OR IGNORE INTO roster_hand (emp_id, day) VALUES (?, ?)', [empId, day]);
 export const rosterRowIdsInRange = (db, fromDay, toDay) =>
   db.all('SELECT id FROM roster WHERE day >= ? AND day <= ? ORDER BY id', [fromDay, toDay]).map(r => r.id);
 // Replaces one staff × day cell; returns the row ids removed and added (for undo).
@@ -171,6 +173,7 @@ export function replaceRosterCell(db, empId, day, entries, { manual = false } = 
   return db.tx(() => {
     const removedIds = db.all('SELECT id FROM roster WHERE emp_id = ? AND day = ? ORDER BY id', [empId, day]).map(r => r.id);
     db.run('DELETE FROM roster WHERE emp_id = ? AND day = ?', [empId, day]);
+    if(manual) markRosterHand(db, empId, day);
     const addedIds = entries.map((e, i) => Number(db.run(
       'INSERT INTO roster (emp_id, day, type, start_hm, end_hm, position, manual) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [empId, day, e.type, e.start ?? null, e.end ?? null, i, manual ? 1 : 0]).lastInsertRowid));
