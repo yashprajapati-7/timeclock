@@ -1092,16 +1092,6 @@ const Views = {
           <div><label for="sCur">Currency symbol</label><input id="sCur" name="currency" value="${st.currency}" maxlength="4"></div>
           <div><label for="sTier">Rate 1 covers first … hours/week</label><input id="sTier" name="tierHours" type="number" step="0.5" min="0" value="${st.tierHours}"></div>
         </div></div>
-        <div class="section"><h3>Break rules</h3>
-          <div id="rules">${st.breakRules.map(ruleRow)}</div>
-          <div class="row"><button type="button" class="sm" data-act="addRule">+ Add rule</button></div>
-          <label for="sMode">How to deduct the break</label>
-          <select id="sMode" name="breakMode" style="max-width:520px">
-            ${opt('greater', st.breakMode, 'Whichever is MORE: break by rule or actual break taken')}
-            ${opt('policy', st.breakMode, 'Always the break by rule')}
-            ${opt('actual', st.breakMode, 'Only the actual break taken (clocked)')}
-          </select>
-        </div>
         <div class="section"><h3>Clock-in locations</h3>
           <p class="muted" style="margin-top:0">Staff can clock in only from these internet (IP) addresses, for example the shop's Wi-Fi. Leave empty to allow anywhere. One per line.</p>
           <label for="sIps">Allowed IP addresses</label>
@@ -1126,14 +1116,26 @@ const Views = {
         </div>
         <button class="inv" type="submit">Update PIN</button>
       </form>
-      <div class="section"><h3>Private links</h3>
+      <details class="section foldbox" ${ui.fold?.links ? 'open' : ''}><summary data-act="foldToggle" data-k="links">Private links</summary>
         <p class="muted" style="margin:0 0 8px">The roster link opens with no PIN; the admin link still asks for the admin PIN. Keep them private. <b>Make new link</b> stops the old one working.</p>
-        <div id="linkBox"><span class="muted">Loading…</span></div></div>
+        <div id="linkBox"><span class="muted">Loading…</span></div></details>
       <div class="section"><h3>Backup</h3>
         <div class="row tight"><button data-act="backup">Download backup</button>
           <label class="btn" style="margin:0">Restore from backup<input type="file" accept=".json,application/json" class="sr" data-change="importFile"></label>
           <button data-act="erase">Erase all data</button></div>
-      </div>`;
+      </div>
+      <details class="section foldbox" ${ui.fold?.breaks ? 'open' : ''}><summary data-act="foldToggle" data-k="breaks">Break rules <span class="muted">(${st.breakRules.length} rule${st.breakRules.length === 1 ? '' : 's'})</span></summary>
+        <form data-submit="breakSave">
+          <div id="rules">${st.breakRules.map(ruleRow)}</div>
+          <div class="row"><button type="button" class="sm" data-act="addRule">+ Add rule</button></div>
+          <label for="sMode">How to deduct the break</label>
+          <select id="sMode" name="breakMode" style="max-width:520px">
+            ${opt('greater', st.breakMode, 'Whichever is MORE: break by rule or actual break taken')}
+            ${opt('policy', st.breakMode, 'Always the break by rule')}
+            ${opt('actual', st.breakMode, 'Only the actual break taken (clocked)')}
+          </select>
+          <div class="row" style="margin-top:12px"><button class="inv" type="submit">Save break rules</button></div>
+        </form></details>`;
   }
 };
 
@@ -1409,6 +1411,8 @@ const Actions = {
     if(!await Modal.confirm(`Clock ${name} out now? Any open break will be ended.`, { title: 'Force clock-out', ok: 'Clock out' })) return;
     if(await RemoteStore.call('post', `/api/admin/shifts/${d.id}/clock-out`)) undoToast(`${name} clocked out`);
   },
+  // Settings boxes that open on a click (Private links, Break rules): remember which are open across screen refreshes.
+  foldToggle: (d, el) => { ui.fold = { ...ui.fold, [d.k]: !el.parentElement.open }; },
   addRule: () => $('#rules').insertAdjacentHTML('beforeend', ruleRow({ h: '', m: '' })),
   removeRow: (d, el) => el.closest('.dyn').remove(),
   editEmp: d => Dialogs.emp(d.id),
@@ -1588,12 +1592,17 @@ const Forms = {
     if(await RemoteStore.call('put', `/api/admin/employees/${id}`, { ...body, active: fd.get('active') === '1', fixedItems: fixedItemsFrom(fd) })) Modal.close(true);
   },
   settingsSave: async fd => {
-    const rm = fd.getAll('rm');
-    const breakRules = fd.getAll('rh').map((h, i) => ({ h: num(h), m: num(rm[i]) }));
     const body = { company: fd.get('company'), currency: fd.get('currency'), tierHours: fd.get('tierHours'),
-      breakMode: fd.get('breakMode'), breakRules, kioskIdleSec: fd.get('kioskIdleSec'), adminTimeoutMin: fd.get('adminTimeoutMin'), maxShiftHours: fd.get('maxShiftHours'),
+      kioskIdleSec: fd.get('kioskIdleSec'), adminTimeoutMin: fd.get('adminTimeoutMin'), maxShiftHours: fd.get('maxShiftHours'),
       payTrackFrom: fd.get('payTrackFrom') || null, kioskIps: String(fd.get('kioskIps') ?? '').split(/[\s,]+/).filter(Boolean) };
     if(await RemoteStore.call('put', '/api/admin/settings', body)) Toast.show('Settings saved', { ms: 1500, action: { label: 'Undo', act: 'undo' } });
+  },
+  // Break rules have their own box at the end of Settings (opens on click) and their own Save.
+  breakSave: async fd => {
+    const rm = fd.getAll('rm');
+    const breakRules = fd.getAll('rh').map((h, i) => ({ h: num(h), m: num(rm[i]) }));
+    if(await RemoteStore.call('put', '/api/admin/settings', { breakMode: fd.get('breakMode'), breakRules }))
+      Toast.show('Break rules saved', { ms: 1500, action: { label: 'Undo', act: 'undo' } });
   },
   pinChange: async (fd, form) => {
     if(fd.get('next') !== fd.get('repeat')) return Toast.show('New PINs do not match', {ms:2200});

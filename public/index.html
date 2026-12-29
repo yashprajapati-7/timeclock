@@ -556,6 +556,11 @@ dl.details dd{margin:0;font-weight:600;text-align:right;word-break:break-word}
 #app.gate h1{font-size:20px;margin:6px 0 8px}
 #app.gate input{font-size:18px;padding:12px;border:1px solid #d1d5db;border-radius:12px;width:100%;box-sizing:border-box}
 #app.gate button.dark{background:#111827;border-color:#111827;color:#fff;width:100%}
+#app.admin details.foldbox>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:15px;padding:10px 18px;border:1px solid #e5e7eb;border-radius:12px;background:#fff}
+#app.admin details.foldbox>summary::-webkit-details-marker{display:none}
+#app.admin details.foldbox>summary::after{content:'▾';transition:transform .15s}
+#app.admin details.foldbox[open]>summary::after{transform:rotate(180deg)}
+#app.admin details.foldbox[open]>summary{margin-bottom:12px}
 .privlink code,.pwshow{word-break:break-all;font-size:12px;background:rgba(0,0,0,.05);padding:6px 8px;border-radius:6px}
 .pwshow{font-size:14px}
 .linkbtn:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px;border-radius:4px}
