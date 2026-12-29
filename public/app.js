@@ -498,7 +498,7 @@ const Admin = {
     undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>'
   },
   icon: k => new Safe(`<svg class="ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Admin.icons[k]}</svg>`),
-  // Already signed in (private admin link) → open the admin; otherwise ask for the PIN.
+  // Already signed in → open the admin; otherwise ask for the PIN (also from the private admin link).
   async open(){
     try{ await api.get('/api/auth/me'); }catch{ return Admin.loginModal(); }
     await Admin.enter();
@@ -1116,7 +1116,7 @@ const Views = {
         <button class="inv" type="submit">Update PIN</button>
       </form>
       <div class="section"><h3>Private links</h3>
-        <p class="muted" style="margin:0 0 8px">Open without the admin PIN. Keep them private: anyone with a link can use it. <b>Make new link</b> stops the old one working.</p>
+        <p class="muted" style="margin:0 0 8px">The roster link opens with no PIN; the admin link still asks for the admin PIN. Keep them private. <b>Make new link</b> stops the old one working.</p>
         <div id="linkBox"><span class="muted">Loading…</span></div></div>
       <div class="section"><h3>Backup</h3>
         <div class="row tight"><button data-act="backup">Download backup</button>

@@ -1,5 +1,5 @@
-// Private links that work without the admin PIN (Settings → Private links):
-//   /a/<token>  signs this browser in to the admin, then opens it
+// Private links (Settings → Private links):
+//   /a/<token>  opens the admin page, which still asks for the admin PIN
 //   /r/<token>  opens the GJ 06 Roster page; its data comes from /api/rlink/<token> (roster only, no pay or staff details)
 // Each token is 32 random bytes kept in settings (adminLinkToken, rosterLinkToken). Making a new link cancels the old one.
 import { Router } from 'express';
@@ -7,7 +7,6 @@ import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { manifest } from '../pages.js';
 import { HttpError } from '../errors.js';
 import * as R from '../repo.js';
-import { COOKIE, createSession, destroyAllSessions } from '../auth/sessions.js';
 import { gjRosterRoutes } from './gj-roster.js';
 
 export const LINK_KEYS = { admin: 'adminLinkToken', roster: 'rosterLinkToken' };
@@ -23,8 +22,8 @@ const notValid = res => res.status(404).type('text/plain')
 // Private pages: never cached, never indexed, the token never sent on to other sites.
 const privateHeaders = res => res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
 
-// The link stays in the address bar (no redirect), so a bookmark or home-screen icon keeps working without the PIN.
-export function linkPages({ db, clock, lockouts, page }){
+// The link stays in the address bar (no redirect), so a bookmark or home-screen icon keeps it. The admin link does not sign in: the page asks for the PIN.
+export function linkPages({ db, lockouts, page }){
   const r = Router();
   const mf = (kind, t) => `${LINK_PATHS[kind]}${t}/manifest.webmanifest`;
   r.get('/a/:token', (req, res) => {
@@ -32,8 +31,6 @@ export function linkPages({ db, clock, lockouts, page }){
     const lock = lockouts.admin.check(req.ip);
     if(lock.locked) return res.status(429).type('text/plain').send('Too many attempts, try again in a minute.');
     if(!linkValid(db, 'admin', req.params.token)){ lockouts.admin.fail(req.ip); return notValid(res); }
-    res.cookie(COOKIE, createSession(db, clock()), { httpOnly: true, sameSite: 'strict', path: '/', secure: req.secure });
-    R.addAudit(db, { ts: clock(), actor: 'Admin', action: 'Admin login', detail: 'private admin link' });
     res.type('html').send(page('index', 'admin', mf('admin', req.params.token)));
   });
   r.get('/r/:token', (req, res) => {
@@ -75,14 +72,12 @@ export function linkAdminRoutes({ db, clock }){
   r.post('/:kind', (req, res) => {
     const kind = kindOf(req);
     R.setSettings(db, { [LINK_KEYS[kind]]: newToken() });
-    if(kind === 'admin') destroyAllSessions(db, { except: req.session.key });   // anyone in through the old link is signed out
     audit('Private link', `New ${kind} link made (the old one no longer works)`);
     res.json(out(req));
   });
   r.delete('/:kind', (req, res) => {
     const kind = kindOf(req);
     db.run('DELETE FROM settings WHERE key = ?', LINK_KEYS[kind]);
-    if(kind === 'admin') destroyAllSessions(db, { except: req.session.key });
     audit('Private link', `${kind} link turned off`);
     res.json(out(req));
   });

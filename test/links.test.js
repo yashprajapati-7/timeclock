@@ -17,7 +17,7 @@ async function setup(){
 }
 const tokenOf = url => url.split('/').at(-1);
 
-test('admin link: signs in without the PIN and opens the admin; a new link cancels the old one', async () => {
+test('admin link: opens the admin page but still needs the PIN; a new link cancels the old one', async () => {
   const { app, a } = await setup();
   assert.deepEqual((await a.get('/api/admin/links')).body, { admin: null, roster: null });
   assert.equal((await request(app).get('/a/whatever')).status, 404);
@@ -30,13 +30,12 @@ test('admin link: signs in without the PIN and opens the admin; a new link cance
   assert.match(open.text, /<title>Time Clock Admin<\/title>/);
   assert.ok(open.text.includes(`/a/${tokenOf(made.admin)}/manifest.webmanifest`));
   assert.equal(open.headers['cache-control'], 'no-store');
-  assert.equal((await b.get('/api/auth/me')).status, 200);
-  assert.equal((await b.get('/api/admin/state')).status, 200);
+  assert.equal((await b.get('/api/auth/me')).status, 401, 'the link does not sign in');
+  assert.equal((await b.get('/api/admin/state')).status, 401);
 
   const again = (await a.post('/api/admin/links/admin').send({})).body;
   assert.notEqual(again.admin, made.admin);
   assert.equal((await request(app).get('/a/' + tokenOf(made.admin))).status, 404, 'old link no longer works');
-  assert.equal((await b.get('/api/admin/state')).status, 401, 'sessions from the old link are signed out');
   assert.equal((await a.get('/api/admin/state')).status, 200, 'the admin who made it stays in');
 
   await a.delete('/api/admin/links/admin').type('json');
