@@ -109,4 +109,9 @@ export const migrations = [
   CREATE TABLE roster_hand (emp_id TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
     day TEXT NOT NULL, PRIMARY KEY (emp_id, day));
   `,
+  // 10: the My Portal password, encrypted (src/secret.js), so the admin can look it up in Employees.
+  // password_hash stays the one used to sign in.
+  `
+  ALTER TABLE employees ADD COLUMN password_enc TEXT;
+  `,
 ];

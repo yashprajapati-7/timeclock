@@ -12,6 +12,8 @@ import { gjRosterRoutes } from './routes/gj-roster.js';
 import { mailRoutes } from './routes/mail.js';
 import { staffRoutes } from './routes/staff.js';
 import { createUndo } from './undo.js';
+import { createSecret } from './secret.js';
+import { linkRoutes, linkPages, linkAdminRoutes } from './routes/links.js';
 
 // Every state-changing API call must be JSON: with SameSite=Strict cookies this is the CSRF defence.
 function requireJson(req, res, next){
@@ -22,12 +24,12 @@ function requireJson(req, res, next){
   next();
 }
 
-export function createApp({ db, clock = Date.now, trustProxy = false, mailer = null, fetch: fetchImpl = globalThis.fetch, rosterImportUrl, backupDir = path.join(ROOT, 'data', 'backups') }){
+export function createApp({ db, clock = Date.now, trustProxy = false, mailer = null, fetch: fetchImpl = globalThis.fetch, rosterImportUrl, backupDir = path.join(ROOT, 'data', 'backups'), secret = createSecret() }){
   const ctx = {
     db, clock,
     lockouts: { admin: createLockout({ max: 5, ms: 60000, clock }), kiosk: createLockout({ max: 5, ms: 30000, clock }), staff: createLockout({ max: 5, ms: 60000, clock }) },
     undo: createUndo(db, clock),
-    mailer, fetch: fetchImpl, rosterImportUrl, backupDir,
+    mailer, fetch: fetchImpl, rosterImportUrl, backupDir, secret,
   };
   const app = express();
   app.disable('x-powered-by');
@@ -44,10 +46,13 @@ export function createApp({ db, clock = Date.now, trustProxy = false, mailer = n
   app.use('/api/auth', authRoutes(ctx));
   app.use('/api/kiosk', kioskRoutes(ctx));
   app.use('/api/staff', staffRoutes(ctx));
+  // Private roster link (/r/<token>): the roster page and its data only, no admin sign-in.
+  app.use('/api/rlink/:token', express.json({ limit: '1mb' }), linkRoutes(ctx));
   app.use('/api/admin', requireAdmin(ctx), express.json({ limit: '25mb' }));
   app.use('/api/admin/export', exportRoutes(ctx));
   app.use('/api/admin/roster', rosterRoutes(ctx));
   app.use('/api/admin/gj-roster', gjRosterRoutes(ctx));
+  app.use('/api/admin/links', linkAdminRoutes(ctx));
   app.use('/api/admin/payslips', mailRoutes(ctx));
   app.use('/api/admin', adminRoutes(ctx));
 
@@ -57,6 +62,9 @@ export function createApp({ db, clock = Date.now, trustProxy = false, mailer = n
   app.use('/shared', express.static(path.join(ROOT, 'src', 'shared'), noCache));
   // Short link for staff: /me opens My Portal.
   app.get('/me', (req, res) => res.redirect('/#me'));
+  // Admin without the button on the clock: /admin asks for the PIN; the private admin link (/a/<token>) needs none.
+  app.get('/admin', (req, res) => res.redirect('/#admin'));
+  app.use(linkPages(ctx));
   app.use(express.static(path.join(ROOT, 'public'), noCache));
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {

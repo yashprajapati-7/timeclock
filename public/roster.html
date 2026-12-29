@@ -155,7 +155,7 @@ table.roster td.col-day:active{background:#F0F0F0}
 <div class="page" id="page-staff">
   <div class="section-header">
     <span class="section-title">Staff</span>
-    <button onclick="openAddEmp()" style="background:var(--black);color:#fff;border:none;border-radius:20px;padding:7px 16px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;cursor:pointer">+ Add</button>
+    <button id="addStaffBtn" onclick="openAddEmp()" style="background:var(--black);color:#fff;border:none;border-radius:20px;padding:7px 16px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;cursor:pointer">+ Add</button>
   </div>
   <div class="emp-list" id="empList"></div>
 </div>
@@ -263,7 +263,9 @@ table.roster td.col-day:active{background:#F0F0F0}
 <script>
 // Data is stored in Time Clock's database (/api/admin/gj-roster), not in this browser.
 // Only the days that changed are sent, so two devices editing different days never overwrite each other.
-const API='/api/admin/gj-roster';
+// Opened by the private roster link (/r/<token>): data comes from that link, and staff can only be changed in the admin.
+const LINK=(location.pathname.match(/^\/r\/([\w-]+)/)||[])[1];
+const API=LINK?'/api/rlink/'+LINK:'/api/admin/gj-roster';
 let employees=[],shifts={},saved={};
 const J=o=>JSON.stringify(o),norm=v=>!v?[]:Array.isArray(v)?v:[v];
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -275,7 +277,9 @@ async function call(method,path,body){
   return d;
 }
 function signedOut(){
-  document.getElementById('signedOut').style.display='flex';
+  const so=document.getElementById('signedOut');
+  if(LINK)so.innerHTML='<b>This roster link is not valid any more.</b><span>Ask the admin for the new link.</span>';
+  so.style.display='flex';
 }
 async function loadData(){
   const data=await call('GET','');
@@ -548,7 +552,7 @@ function buildStaff(){
   document.getElementById('empList').innerHTML=employees.map(emp=>`<div class="emp-card" data-id="${esc(emp.id)}" onclick="openEditEmp(this.dataset.id)"><div class="emp-avatar">${esc(emp.name.charAt(0))}</div><div class="emp-info"><div class="emp-name">${esc(emp.name)}</div><div class="emp-role">${esc(emp.role||'Staff')}</div></div><div style="font-size:20px;color:var(--muted)">\u203a</div></div>`).join('');
 }
 function openAddEmp(){document.getElementById('empModalTitle').textContent='Add Staff';document.getElementById('empEditId').value='';document.getElementById('empName').value='';document.getElementById('empRole').value='';document.getElementById('empDeleteBtn').style.display='none';document.getElementById('empModal').classList.add('open');setTimeout(()=>document.getElementById('empName').focus(),300)}
-function openEditEmp(id){const emp=employees.find(e=>e.id===id);if(!emp)return;document.getElementById('empModalTitle').textContent='Edit Staff';document.getElementById('empEditId').value=id;document.getElementById('empName').value=emp.name;document.getElementById('empRole').value=emp.role||'';document.getElementById('empDeleteBtn').style.display='block';document.getElementById('empModal').classList.add('open')}
+function openEditEmp(id){if(LINK){showToast('Staff are changed in the Time Clock admin');return}const emp=employees.find(e=>e.id===id);if(!emp)return;document.getElementById('empModalTitle').textContent='Edit Staff';document.getElementById('empEditId').value=id;document.getElementById('empName').value=emp.name;document.getElementById('empRole').value=emp.role||'';document.getElementById('empDeleteBtn').style.display='block';document.getElementById('empModal').classList.add('open')}
 function closeEmpModal(){document.getElementById('empModal').classList.remove('open')}
 async function saveEmp(){
   const name=document.getElementById('empName').value.trim();if(!name){showToast('Name is required');return}
@@ -669,7 +673,8 @@ let toastT;function showToast(msg,ms=2500){const t=document.getElementById('toas
 
 // Inside the Time Clock admin: tell it you are busy here, so the admin lock does not start while you work.
 ['pointerdown','keydown'].forEach(t=>document.addEventListener(t,()=>{try{if(window.parent!==window)window.parent.postMessage({tc:'active'},location.origin)}catch(e){}},true));
-if(window.top===window)document.getElementById('tcBack').style.display='inline-flex';
+if(LINK)document.getElementById('addStaffBtn').style.display='none';
+else if(window.top===window)document.getElementById('tcBack').style.display='inline-flex';
 else try{
   const pd=window.parent.document,ex=document.getElementById('tcExit');
   const upd=()=>{ex.style.display=pd.fullscreenElement?'inline-flex':'none'};

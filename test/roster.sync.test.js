@@ -85,7 +85,7 @@ test('days and weeks cleared in Time Clock are not filled in again', async () =>
 test('rosters stored before the sync existed are kept (migration 9)', () => {
   const db = openDb(':memory:');
   migrate(db, migrations.slice(0, 8));
-  R.createEmployee(db, { id: 'e1', name: 'AKA', pin: '1111', active: true }, 1);
+  db.run("INSERT INTO employees (id, name, pin, rate1, rate2, active, created_at) VALUES ('e1', 'AKA', '1111', 0, 0, 1, 1)");
   db.run("INSERT INTO roster (emp_id, day, type, position) VALUES ('e1', '2026-11-02', 'OFF', 0)");
   migrate(db);
   assert.equal(R.rosterCellIsManual(db, 'e1', '2026-11-02'), true);

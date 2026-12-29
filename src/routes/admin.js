@@ -13,7 +13,7 @@ import { clamp, fmtDay, hm, money, ymd, startOfWeek } from '../shared/format.js'
 import { snapshotBefore } from '../snapshot.js';
 import { recordWithSlip, dropEmptySlips } from '../slips.js';
 
-export function adminRoutes({ db, clock, undo, mailer, backupDir }){
+export function adminRoutes({ db, clock, undo, mailer, backupDir, secret }){
   const r = Router();
   const audit = (action, detail = '') => R.addAudit(db, { ts: clock(), actor: 'Admin', action, detail });
   const mustGet = (getter, id, what) => { const x = getter(db, id); if(!x) throw new HttpError(404, `${what} not found`); return x; };
@@ -26,7 +26,9 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
   });
 
   r.get('/state', (req, res) => {
-    res.json({ settings: R.publicSettings(db), employees: R.listEmployees(db), shifts: R.listShifts(db),
+    const pws = R.passwordEncs(db);
+    res.json({ settings: R.publicSettings(db), shifts: R.listShifts(db),
+      employees: R.listEmployees(db).map(e => ({ ...e, portalPassword: secret.dec(pws.get(e.id)) })),
       adj: R.listAdjustments(db), roster: R.listRoster(db), payments: R.listPayments(db), undoLabel: undo.label(req.session.key),
       adjustRequests: R.listAdjustRequests(db), leaveRequests: R.listLeaveRequests(db), slips: R.listSlips(db),
       mailConfigured: !!mailer?.configured, rosterSync: R.getSettings(db).rosterSync ?? null });
@@ -46,16 +48,17 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
     const pw = String(body?.password ?? '');
     if(!pw) return null;
     if(!e.loginId) throw new ValidationError('Enter a login ID for the password');
-    return hashPin(validateStaffPassword(pw));
+    const ok = validateStaffPassword(pw);
+    return { passwordHash: await hashPin(ok), passwordEnc: secret.enc(ok) };   // enc: so the admin can look it up later
   };
 
   r.post('/employees', async (req, res) => {
     const e = validateEmployee(req.body);
     validatePin(e.pin, R.listEmployees(db));
-    const passwordHash = await staffLogin(req.body, e);
+    const pw = await staffLogin(req.body, e);
     const id = randomUUID();
     change(req, 'Add employee', touch => {
-      R.createEmployee(db, { id, ...e, passwordHash }, clock());
+      R.createEmployee(db, { id, ...e, ...pw }, clock());
       touch('employees', id, { created: true });
       return e.name;
     });
@@ -66,10 +69,10 @@ export function adminRoutes({ db, clock, undo, mailer, backupDir }){
     const before = mustGet(R.getEmployee, req.params.id, 'Employee');
     const e = validateEmployee(req.body);
     validatePin(e.pin, R.listEmployees(db), req.params.id);
-    const passwordHash = await staffLogin(req.body, e, req.params.id);
+    const pw = await staffLogin(req.body, e, req.params.id), passwordHash = pw?.passwordHash;
     change(req, 'Edit employee', touch => {
       touch('employees', req.params.id);
-      R.updateEmployee(db, req.params.id, { ...e, passwordHash });
+      R.updateEmployee(db, req.params.id, { ...e, ...pw });
       // A new login ID, new password or deactivation signs the employee out of the staff app.
       if(passwordHash || (e.loginId ?? '').toLowerCase() !== before.loginId.toLowerCase() || !e.active) destroyStaffSessionsFor(db, req.params.id);
       return e.name + (passwordHash ? ' (staff password set)' : '');

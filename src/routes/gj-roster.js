@@ -20,15 +20,18 @@ export const toGj = e => e.type === 'CAFE' || e.type === 'BAKERY'
 const KEY = /^(\d{4}-\d{2}-\d{2})_(.+)$/;
 const cleanName = s => String(s ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
 
-export function gjRosterRoutes({ db, clock, undo }){
+// rosterOnly: the private roster link. It can read and edit the roster but not add, change or remove staff.
+export function gjRosterRoutes({ db, clock, undo }, { rosterOnly = false } = {}){
   const r = Router();
-  const audit = (action, detail) => R.addAudit(db, { ts: clock(), actor: 'Admin', action, detail });
+  const actor = rosterOnly ? 'Roster link' : 'Admin';
+  const audit = (action, detail) => R.addAudit(db, { ts: clock(), actor, action, detail });
+  const undoKey = req => req.session?.key ?? 'roster-link';
   const activeStaff = () => R.listEmployees(db).filter(e => e.active);
 
   r.get('/', (req, res) => {
     const shifts = {};
     for(const [key, list] of Object.entries(R.listRoster(db))) shifts[`${key.slice(0, 10)}_${key.slice(11)}`] = list.map(toGj);
-    res.json({ employees: activeStaff().map(e => ({ id: e.id, name: e.name, role: e.role || '' })), shifts });
+    res.json({ employees: activeStaff().map(e => ({ id: e.id, name: e.name, role: e.role || '' })), shifts, rosterOnly });
   });
 
   // Saves only the days that changed: {cells: {'YYYY-MM-DD_<empId>': entry[]}} (an empty list clears the day).
@@ -48,7 +51,7 @@ export function gjRosterRoutes({ db, clock, undo }){
       catch(e){ throw new ValidationError(`${emp.name}: ${e.message}`); }
       return { emp, day: m[1], entries };
     });
-    undo.run(req.session.key, 'Edit roster', touch => {
+    undo.run(undoKey(req), 'Edit roster', touch => {
       for(const { emp, day, entries } of plan){
         for(const e of R.getRosterCell(db, emp.id, day)) touch('roster', e.id);
         const { addedIds } = R.replaceRosterCell(db, emp.id, day, entries, { manual: true });
@@ -60,6 +63,11 @@ export function gjRosterRoutes({ db, clock, undo }){
     });
     res.json({ ok: true, saved: plan.length });
   });
+
+  if(rosterOnly){
+    r.use('/staff', (req, res, next) => next(new HttpError(403, 'Staff can only be changed in the Time Clock admin')));
+    return r;
+  }
 
   // Staff tab. Adding makes a Time Clock employee with a new clock-in code (rates are set later in Employees).
   r.post('/staff', (req, res) => {

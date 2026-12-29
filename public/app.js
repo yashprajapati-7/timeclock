@@ -140,7 +140,7 @@ const Kiosk = {
     app.className = ''; delete app.dataset.tab;     // the kiosk stays black & white
     app.innerHTML = html`
       <header class="bar"><div class="brand">${Kiosk.info?.company ?? 'Time Clock'}</div>
-        <div class="row tight"><button class="sm" data-act="openStaff">My Portal</button><button class="sm" data-act="openAdmin">Admin</button></div></header>
+        <div class="row tight"><button class="sm" data-act="openStaff">My Portal</button></div></header>
       <main class="kiosk">
         <section class="card clockcard" aria-label="Current time">
           <div class="big" id="clk"></div><div class="date" id="dt"></div>
@@ -485,6 +485,17 @@ const Admin = {
     undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>'
   },
   icon: k => new Safe(`<svg class="ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Admin.icons[k]}</svg>`),
+  // Already signed in (private admin link) → open the admin; otherwise ask for the PIN.
+  async open(){
+    try{ await api.get('/api/auth/me'); }catch{ return Admin.loginModal(); }
+    await Admin.enter();
+  },
+  async enter(){
+    await RemoteStore.refresh();
+    Admin.lastActive = Date.now(); Admin.refreshedAt = Date.now(); Kiosk.reset(false);
+    Object.assign(ui, { view: 'admin', tab: 'dashboard', weekStart: startOfWeek(new Date()) });
+    Modal.close(true); render();
+  },
   loginModal(){
     const locked = Date.now() < Admin.lockUntil;
     Modal.open(html`<form data-submit="adminLogin"><h2 id="modalTitle">Admin access</h2>
@@ -511,6 +522,17 @@ const Admin = {
   tick(now){
     if(now - Admin.lastActive > Math.max(1, num(db()?.settings.adminTimeoutMin) || 5) * MIN){ Admin.logout('Admin session locked after inactivity'); return; }
     if(ui.tab === 'dashboard' && now - Admin.refreshedAt > 30000) Admin.refresh();
+  },
+  links: null,
+  async showLinks(fresh){
+    try{ Admin.links = fresh ?? await api.get('/api/admin/links'); }catch{ return; }
+    const box = $('#linkBox'); if(!box) return;
+    const row = (k, label, what) => { const u = Admin.links[k]; return html`<div class="privlink"><b>${label}</b> <span class="muted">${what}</span>
+      ${u ? html`<code>${u}</code>` : html`<span class="muted">Not made yet.</span>`}
+      <div class="row tight">${u ? html`<button type="button" class="sm" data-act="linkCopy" data-k="${k}">Copy link</button>` : ''}
+        <button type="button" class="sm" data-act="linkNew" data-k="${k}">${u ? 'Make new link' : 'Make link'}</button>
+        ${u ? html`<button type="button" class="sm" data-act="linkOff" data-k="${k}">Turn off</button>` : ''}</div></div>`; };
+    box.innerHTML = html`${row('admin', 'Admin link', '(full admin: pay, staff, settings)')}${row('roster', 'Roster link', '(GJ 06 Roster only: see and change the roster)')}`;
   },
   myIp: null,
   async showMyIp(){
@@ -635,6 +657,9 @@ function empFields(e, p = 'e'){
 
   <div class="grid">
     <div><label for="${p}Login">Login ID</label><input id="${p}Login" name="loginId" value="${v(e.loginId)}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. ann"></div>
+    ${e.hasPassword ? html`<div class="grid one" style="grid-column:1/-1"><div><label>Current password</label>
+      ${e.portalPassword ? html`<div class="row tight"><code class="pwshow">${e.portalPassword}</code><button type="button" class="sm" data-act="copyPw" data-id="${e.id}">Copy</button></div>`
+        : html`<span class="muted">Set before passwords were kept here. Type a new one below to see it here.</span>`}</div></div>` : ''}
     <div><label for="${p}Pw">${e.hasPassword ? 'New password' : 'Password'}</label><input id="${p}Pw" name="password" type="password" autocomplete="new-password" minlength="6"
       placeholder="${e.hasPassword ? 'leave blank to keep' : 'at least 6 characters'}"></div>
   </div>`;
@@ -1072,6 +1097,9 @@ const Views = {
         </div>
         <button class="inv" type="submit">Update PIN</button>
       </form>
+      <div class="section"><h3>Private links</h3>
+        <p class="muted" style="margin:0 0 8px">Open without the admin PIN. Keep them private: anyone with a link can use it. <b>Make new link</b> stops the old one working.</p>
+        <div id="linkBox"><span class="muted">Loading…</span></div></div>
       <div class="section"><h3>Backup</h3>
         <div class="row tight"><button data-act="backup">Download backup</button>
           <label class="btn" style="margin:0">Restore from backup<input type="file" accept=".json,application/json" class="sr" data-change="importFile"></label>
@@ -1242,7 +1270,7 @@ const Actions = {
     const from = ui.tab;
     Modal.close(false); ui.tab = d.k; Admin.render();
     if(d.k === 'dashboard' || (from === 'roster' && !ui.rosterGrid)) Admin.refresh();   // pick up roster page edits
-    if(d.k === 'settings') Admin.showMyIp();
+    if(d.k === 'settings'){ Admin.showMyIp(); Admin.showLinks(); }
   },
   week: d => { ui.weekStart = addDays(ui.weekStart, 7 * +d.k); Admin.render(); },
   weekToday: () => { ui.weekStart = startOfWeek(new Date()); Admin.render(); },
@@ -1279,9 +1307,19 @@ const Actions = {
       <div class="row" style="margin-top:16px"><button type="button" data-act="modalCancel">Close</button></div>`);
   },
   copyPortal: () => copyText(portalUrl(), 'Link copied'),
+  copyPw: d => copyText(empById(d.id)?.portalPassword ?? '', 'Password copied'),
+  linkCopy: d => copyText(Admin.links?.[d.k] ?? '', 'Link copied'),
+  linkNew: async d => {
+    if(Admin.links?.[d.k] && !await Modal.confirm(`Make a new ${d.k} link? The old link stops working straight away.`, { title: 'New link', ok: 'Make new link' })) return;
+    try{ Admin.showLinks(await api.post(`/api/admin/links/${d.k}`, {})); Toast.show('New link made: copy it below'); }catch(e){ Toast.show(e.message); }
+  },
+  linkOff: async d => {
+    if(!await Modal.confirm(`Turn off the ${d.k} link? It stops working until you make a new one.`, { title: 'Turn off link', ok: 'Turn off' })) return;
+    try{ Admin.showLinks(await api.del(`/api/admin/links/${d.k}`)); Toast.show('Link turned off'); }catch(e){ Toast.show(e.message); }
+  },
   copyInvite: d => {
     const e = empById(d.id); if(!e) return;
-    copyText(`Hi ${e.name}, see your hours, breaks, pay and payment slips in My Portal:\n${portalUrl()}\nLogin ID: ${e.loginId}\n(Ask your manager for your password.)`, 'Message copied');
+    copyText(`Hi ${e.name}, see your hours, breaks, pay and payment slips in My Portal:\n${portalUrl()}\nLogin ID: ${e.loginId}\n${e.portalPassword ? `Password: ${e.portalPassword}` : '(Ask your manager for your password.)'}`, 'Message copied');
   },
   slipOpen: d => showSlip(`/api/admin/slips/${encodeURIComponent(d.id)}`, { admin: true }),
   slipCancel: async d => {
@@ -1490,10 +1528,7 @@ const Forms = {
       const i = $('#apin'); i.value = ''; i.classList.remove('shake'); void i.offsetWidth; i.classList.add('shake'); i.focus();
       return;
     }
-    await RemoteStore.refresh();
-    Admin.lastActive = Date.now(); Admin.refreshedAt = Date.now(); Kiosk.reset(false);
-    Object.assign(ui, { view: 'admin', tab: 'dashboard', weekStart: startOfWeek(new Date()) });
-    Modal.close(true); render();
+    await Admin.enter();
   },
   adjAdd: async (fd, form) => {
     const empId = form.dataset.id, amount = num(fd.get('amount'));
@@ -1589,6 +1624,7 @@ async function boot(){
   await Kiosk.loadInfo();
   render();
   if(location.hash === '#me') Staff.open();     // staff phone bookmark: straight to My Portal (or its sign-in)
+  if(location.hash === '#admin'){ history.replaceState(null, '', '/'); Admin.open(); }   // /admin and the private admin link
   setInterval(() => {
     const now = Date.now();
     if(ui.view === 'kiosk') Kiosk.tick(now); else if(ui.view === 'admin') Admin.tick(now);

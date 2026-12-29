@@ -58,17 +58,19 @@ export const getEmployee = (db, id) => toEmp(db.get('SELECT * FROM employees WHE
 export const findEmployeeByPin = (db, pin) => toEmp(db.get('SELECT * FROM employees WHERE pin = ? AND active = 1', String(pin)));
 export function createEmployee(db, e, now){
   db.run(`INSERT INTO employees (id, name, pin, rate1, rate2, active, created_at,
-      role, pay_type, weekly_salary, email, phone, birthday, start_date, fixed_items, ac_fixed, login_id, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      role, pay_type, weekly_salary, email, phone, birthday, start_date, fixed_items, ac_fixed, login_id, password_hash, password_enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [e.id, e.name, e.pin, rate(e.rate1), rate(e.rate2), e.active === false ? 0 : 1, now, ...extra(e),
-      e.loginId || null, e.loginId && e.passwordHash ? e.passwordHash : null]);
+      e.loginId || null, e.loginId && e.passwordHash ? e.passwordHash : null, e.loginId && e.passwordHash ? e.passwordEnc ?? null : null]);
 }
 // The password hash is kept unless it is passed; clearing the login ID also clears the password.
 export function updateEmployee(db, id, e){
   db.run(`UPDATE employees SET name = ?, pin = ?, rate1 = ?, rate2 = ?, active = ?,
       role = ?, pay_type = ?, weekly_salary = ?, email = ?, phone = ?, birthday = ?, start_date = ?, fixed_items = ?, ac_fixed = ?,
-      login_id = ?, password_hash = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(?, password_hash) END WHERE id = ?`,
+      login_id = ?, password_hash = CASE WHEN ? IS NULL THEN NULL ELSE COALESCE(?, password_hash) END,
+      password_enc = CASE WHEN ? IS NULL THEN NULL WHEN ? IS NOT NULL THEN ? ELSE password_enc END WHERE id = ?`,
     [e.name, e.pin, rate(e.rate1), rate(e.rate2), e.active === false ? 0 : 1, ...extra(e),
-      e.loginId || null, e.loginId || null, e.passwordHash ?? null, id]);
+      e.loginId || null, e.loginId || null, e.passwordHash ?? null,
+      e.loginId || null, e.passwordHash ?? null, e.passwordHash ? e.passwordEnc ?? null : null, id]);
 }
 export const loginTaken = (db, loginId, exceptId = '') =>
   !!loginId && !!db.get('SELECT 1 x FROM employees WHERE login_id = ? COLLATE NOCASE AND id <> ?', [loginId, exceptId]);
@@ -78,6 +80,8 @@ export function findStaffLogin(db, loginId){
   return r ? { ...toEmp(r), passwordHash: r.password_hash } : null;
 }
 export const passwordHashes = db => new Map(db.all('SELECT id, password_hash FROM employees WHERE password_hash IS NOT NULL').map(r => [r.id, r.password_hash]));
+// Encrypted My Portal passwords by employee id (admin only; see src/secret.js).
+export const passwordEncs = db => new Map(db.all('SELECT id, password_enc FROM employees WHERE password_enc IS NOT NULL').map(r => [r.id, r.password_enc]));
 export const deleteEmployee = (db, id) => db.run('DELETE FROM employees WHERE id = ?', id);
 export const employeeHasShifts = (db, id) => !!db.get('SELECT 1 x FROM shifts WHERE emp_id = ? LIMIT 1', id);
 

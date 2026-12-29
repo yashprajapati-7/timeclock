@@ -75,6 +75,17 @@ When **Break rounding starts** (Settings → Break rules) is set to a Monday, sh
 - No break taken → nothing deducted (the break rule is not used).
 - 32 → 30, 33 → 35, 37 → 35, 38 → 40.
 
+## Private links (no PIN)
+
+The clock screen only shows **My Portal**; there is no Admin button. Admin opens in two ways:
+
+- `/admin` asks for the admin PIN.
+- The **admin link** (Settings → Private links) opens the admin with no PIN.
+
+The **roster link** opens only the GJ 06 Roster. It can see and change the roster, but cannot see pay, clock-in codes or staff details, and cannot add or change staff.
+
+Anyone with a link can use it, so keep it private. **Make new link** stops the old one at once, and a new admin link also signs out everyone who came in through the old one. **Turn off** stops a link until you make a new one. Each use is in the audit log ("private admin link", "Roster link").
+
 ## Deleting an employee
 
 Employees → open the person → **Delete**. This works even when they have shifts or payments: everything that belongs to them (shifts, breaks, payments, adjustments, roster) is removed with them, so their hours drop out of every report. If they have history you must type `DELETE` to confirm. **Undo** straight afterwards brings it all back. To keep their history instead, set them **Inactive**.
@@ -107,6 +118,8 @@ Admin → Settings → **Clock-in locations** lists the internet (IP) addresses 
 From Monday 14 December 2026 on, clock-in, clock-out and breaks count exactly (to the second): nothing is rounded and nothing is matched to the roster (`EXACT_FROM` in `src/shared/pay.js`). Earlier weeks keep the nearest-5-minute rounding they were paid with, so past pay and payments do not change. The break rules in Settings still decide how much break is deducted.
 
 ## Staff app (My Portal)
+
+**Passwords in Employees.** When you set a My Portal password, it is kept, encrypted, and shown in the employee's entry under **Current password** with a **Copy** button, and **Copy message** includes it. The encryption key is the file `secret.key` next to the database (or `SECRET_KEY`), so a copied database or a downloaded backup alone does not reveal passwords. Passwords set before this change cannot be shown: set a new one to see it.
 
 Staff use **My Portal** on their phone. In the employee's details set a **Login ID** and **Password** (6+ characters; leave the password blank later to keep it). Send them the **My Portal link** shown at the top of Admin → Employees (the app's address followed by **`/me`**, e.g. `https://…/me`); **Copy link** copies it, and **Copy message** in an employee's details copies a short message with the link and their login ID. The link opens My Portal straight away (or tap **My Portal** on the clock screen). "Keep me signed in on this phone" keeps them signed in for 30 days; otherwise they are signed out after 15 idle minutes. A new password, a changed login ID or setting them Inactive signs them out; 5 wrong passwords lock the sign-in for 60 seconds.
 

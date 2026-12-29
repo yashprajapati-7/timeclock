@@ -8,6 +8,7 @@ import { addAudit } from './repo.js';
 import { gracefulShutdown } from './shutdown.js';
 import { createMailer } from './mail.js';
 import { startRosterSync } from './roster-sync.js';
+import { fileSecret } from './secret.js';
 
 const config = loadConfig();
 const db = openDb(config.dbPath);
@@ -28,7 +29,7 @@ function backupNow(){
 backupNow();
 setInterval(backupNow, 24 * 3600 * 1000).unref();
 
-const server = createApp({ db, trustProxy: config.trustProxy, rosterImportUrl: config.rosterImportUrl, backupDir: config.backupDir, mailer: createMailer(process.env) }).listen(config.port, config.host, () => {
+const server = createApp({ db, trustProxy: config.trustProxy, rosterImportUrl: config.rosterImportUrl, backupDir: config.backupDir, mailer: createMailer(process.env), secret: fileSecret(config.dbPath) }).listen(config.port, config.host, () => {
   console.log(`Time Clock running at http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`);
   console.log(`Database: ${config.dbPath}`);
 });
