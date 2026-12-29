@@ -122,7 +122,7 @@ const app = $('#app');
 const ui = { payQuery: '', payOpen: null, reqKind: 'adjust', reqFilter: 'pending', rosterDraft: {}, view: 'kiosk', tab: 'dashboard', weekStart: startOfWeek(new Date()), empQuery: '', sort: { k: 'name', dir: 1 } };
 
 function applyTheme(){ document.documentElement.dataset.theme = 'light'; }   // one light theme everywhere
-function render(){ applyTheme(); ui.view === 'kiosk' ? Kiosk.render() : ui.view === 'staff' ? Staff.render() : Admin.render(); }
+function render(){ applyTheme(); ui.view === 'kiosk' ? Kiosk.render() : ui.view === 'staff' ? Staff.render() : ui.view === 'gate' ? Admin.gate() : Admin.render(); }
 function tickLive(now = Date.now()){
   $$('[data-elapsed]').forEach(el => el.textContent = fmtElapsed(now - +el.dataset.elapsed));
   $$('[data-countdown]').forEach(el => el.textContent = Math.max(0, Math.ceil((+el.dataset.countdown - now) / 1000)));
@@ -498,10 +498,21 @@ const Admin = {
     undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>'
   },
   icon: k => new Safe(`<svg class="ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${Admin.icons[k]}</svg>`),
-  // Already signed in → open the admin; otherwise ask for the PIN (also from the private admin link).
+  // The admin page (/admin or the private admin link) asks for the PIN every time it is opened or refreshed:
+  // any earlier sign-in is ended first, and only the PIN screen shows (no clock behind it).
   async open(){
-    try{ await api.get('/api/auth/me'); }catch{ return Admin.loginModal(); }
-    await Admin.enter();
+    ui.adminPage = true;
+    await api.post('/api/auth/logout').catch(() => {});
+    ui.view = 'gate'; render();
+  },
+  gate(){
+    app.className = 'admin gate'; delete app.dataset.tab;
+    const locked = Date.now() < Admin.lockUntil;
+    app.innerHTML = html`<form class="gatebox" data-submit="adminLogin"><div class="gatelogo">TC</div><h1>Time Clock Admin</h1>
+      <label for="apin">Admin PIN</label><input id="apin" name="pin" type="password" inputmode="numeric" autocomplete="off" autofocus>
+      <p class="muted" id="loginMsg" aria-live="polite">${locked ? html`Locked — try again in <span data-countdown="${Admin.lockUntil}"></span>s` : ''}</p>
+      <button class="dark" type="submit">Enter</button></form>`;
+    $('#apin')?.focus(); tickLive();
   },
   async enter(){
     await RemoteStore.refresh();
@@ -521,7 +532,7 @@ const Admin = {
   async logout(reason, { sessionGone = false } = {}){
     const wasAdmin = ui.view === 'admin';
     // Leave admin view before awaiting, so the 1 s idle tick cannot trigger a second logout meanwhile.
-    ui.view = 'kiosk'; Admin.links = null;
+    ui.view = ui.adminPage ? 'gate' : 'kiosk'; Admin.links = null;
     if(wasAdmin && !sessionGone) await api.post('/api/auth/logout').catch(() => {});
     RemoteStore.state = null;
     Modal.close(false);
@@ -546,8 +557,8 @@ const Admin = {
     }
     const box = $('#linkBox'); if(!box) return;
     const row = (k, label, what) => { const u = Admin.links[k]; return html`<div class="privlink"><b>${label}</b> <span class="muted">${what}</span>
-      ${u ? html`<code>${u}</code>` : html`<span class="muted">Not made yet.</span>`}
-      <div class="row tight">${u ? html`<button type="button" class="sm" data-act="linkCopy" data-k="${k}">Copy link</button>` : ''}
+      ${u ? html`<a class="linkurl" href="${u}" target="_blank" rel="noopener noreferrer"><code>${u}</code></a>` : html`<span class="muted">Not made yet.</span>`}
+      <div class="row tight">${u ? html`<a class="btn sm open" href="${u}" target="_blank" rel="noopener noreferrer">Open</a><button type="button" class="sm" data-act="linkCopy" data-k="${k}">Copy link</button>` : ''}
         <button type="button" class="sm" data-act="linkNew" data-k="${k}">${u ? 'Make new link' : 'Make link'}</button>
         ${u ? html`<button type="button" class="sm" data-act="linkOff" data-k="${k}">Turn off</button>` : ''}</div></div>`; };
     box.innerHTML = html`${row('admin', 'Admin link', '(full admin: pay, staff, settings)')}${row('roster', 'Roster link', '(GJ 06 Roster only: see and change the roster)')}`;
@@ -566,7 +577,7 @@ const Admin = {
       <header class="bar"><div class="brand"><span class="logo" aria-hidden="true">${initials(s.settings.company)}</span><span class="bname">${s.settings.company}</span><span class="role hide-sm">Admin</span></div>
         <div class="row tight">
           ${undoLabel ? html`<button class="sm ghost" data-act="undo" title="Undo: ${undoLabel}" aria-label="Undo ${undoLabel}">${Admin.icon('undo')}<span class="hide-sm">Undo ${trunc(undoLabel, 18)}</span></button>` : ''}
-          <button class="sm dark" data-act="logout" title="Lock and go back to the clock">${Admin.icon('lock')}<span>Lock</span></button>
+          <button class="sm dark" data-act="logout" title="Lock: ask for the PIN again">${Admin.icon('lock')}<span>Lock</span></button>
         </div></header>
       <nav class="tabs" role="tablist">${Admin.tabs.map(([k, l]) => html`<button role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? 'on' : ''}" style="--tab:var(--c-${k});--tab-soft:var(--c-${k}-soft)" data-act="tab" data-k="${k}">${Admin.icon(k)}<span>${l}${k === 'requests' && pendingRequests() ? html` <i class="badge">${pendingRequests()}</i>` : ''}</span></button>`)}</nav>
       </div>
@@ -1641,12 +1652,14 @@ function bindEvents(){
 
 async function boot(){
   bindEvents();
+  const where = location.pathname;
+  const adminPage = where === '/admin' || where.startsWith('/a/') || location.hash === '#admin';
+  if(adminPage) ui.view = 'gate';    // never show the clock behind the admin PIN screen
   await Kiosk.loadInfo();
   render();
   // /me (or old #me bookmarks): My Portal. /admin, the private admin link /a/<token> (or old #admin): the admin.
-  const where = location.pathname;
   if(where === '/me' || location.hash === '#me') Staff.open();
-  else if(where === '/admin' || where.startsWith('/a/') || location.hash === '#admin'){ if(location.hash) history.replaceState(null, '', where); Admin.open(); }
+  else if(adminPage){ if(location.hash) history.replaceState(null, '', where); Admin.open(); }
   setInterval(() => {
     const now = Date.now();
     if(ui.view === 'kiosk') Kiosk.tick(now); else if(ui.view === 'admin') Admin.tick(now);

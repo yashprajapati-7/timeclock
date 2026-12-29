@@ -79,14 +79,14 @@ When **Break rounding starts** (Settings → Break rules) is set to a Monday, sh
 
 The clock screen only shows **My Portal**; there is no Admin button. Admin opens in two ways:
 
-- `/admin` asks for the admin PIN.
+- `/admin` asks for the admin PIN on a plain PIN screen (the clock is not shown behind it). It asks again after every refresh, and **Lock** goes back to the PIN screen.
 - The **admin link** (Settings → Private links) opens the admin page, which also asks for the admin PIN. A link alone cannot open the admin.
 
 The **roster link** opens only the GJ 06 Roster. It can see and change the roster, but cannot see pay, clock-in codes or staff details, and cannot add or change staff.
 
 **Icons.** Each address has its own name and icon, so bookmarks and phone home-screen icons (Chrome menu → **Add to Home screen**) are easy to tell apart: **Time Clock** (`/`, black clock), **My Portal** (`/me`, blue person), **Time Clock Admin** (`/admin` and the admin link, brown lock) and **GJ 06 Roster** (the roster link, green calendar). The private links stay in the address bar, so a bookmark or home-screen icon of a link opens it again (the roster link with no PIN, the admin link with the PIN).
 
-Anyone with a link can use it, so keep it private. **Make new link** stops the old one at once. **Turn off** stops a link until you make a new one. Each use is in the audit log ("Admin login", "Roster link").
+**Open** (next to each link in Settings) opens it in a new tab. Opening the admin link signs this browser out of the admin, so the PIN is asked again. Anyone with a link can use it, so keep it private. **Make new link** stops the old one at once. **Turn off** stops a link until you make a new one. Each use is in the audit log ("Admin login", "Roster link").
 
 ## Deleting an employee
 
