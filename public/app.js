@@ -521,7 +521,7 @@ const Admin = {
   async logout(reason, { sessionGone = false } = {}){
     const wasAdmin = ui.view === 'admin';
     // Leave admin view before awaiting, so the 1 s idle tick cannot trigger a second logout meanwhile.
-    ui.view = 'kiosk';
+    ui.view = 'kiosk'; Admin.links = null;
     if(wasAdmin && !sessionGone) await api.post('/api/auth/logout').catch(() => {});
     RemoteStore.state = null;
     Modal.close(false);
@@ -537,8 +537,13 @@ const Admin = {
     if(ui.tab === 'dashboard' && now - Admin.refreshedAt > 30000) Admin.refresh();
   },
   links: null,
+  // Fills Settings → Private links. Called after every render of Settings: uses the links already loaded, else loads them.
   async showLinks(fresh){
-    try{ Admin.links = fresh ?? await api.get('/api/admin/links'); }catch{ return; }
+    if(fresh) Admin.links = fresh;
+    else if(!Admin.links){
+      try{ Admin.links = await api.get('/api/admin/links'); }
+      catch(e){ const b = $('#linkBox'); if(b) b.innerHTML = html`<span class="muted">Could not load the links (${e.message}).</span> <button type="button" class="sm" data-act="linkRetry">Try again</button>`; return; }
+    }
     const box = $('#linkBox'); if(!box) return;
     const row = (k, label, what) => { const u = Admin.links[k]; return html`<div class="privlink"><b>${label}</b> <span class="muted">${what}</span>
       ${u ? html`<code>${u}</code>` : html`<span class="muted">Not made yet.</span>`}
@@ -571,6 +576,7 @@ const Admin = {
     if(bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
     tickLive();
     fitRosterFrame();
+    if(ui.tab === 'settings') Admin.showLinks();
   }
 };
 // The roster frame fills the screen below the admin bar.
@@ -1282,7 +1288,7 @@ const Actions = {
     const from = ui.tab;
     Modal.close(false); ui.tab = d.k; Admin.render();
     if(d.k === 'dashboard' || (from === 'roster' && !ui.rosterGrid)) Admin.refresh();   // pick up roster page edits
-    if(d.k === 'settings'){ Admin.showMyIp(); Admin.showLinks(); }
+    if(d.k === 'settings') Admin.showMyIp();
   },
   week: d => { ui.weekStart = addDays(ui.weekStart, 7 * +d.k); Admin.render(); },
   weekToday: () => { ui.weekStart = startOfWeek(new Date()); Admin.render(); },
@@ -1320,6 +1326,7 @@ const Actions = {
   },
   copyPortal: () => copyText(portalUrl(), 'Link copied'),
   copyPw: d => copyText(empById(d.id)?.portalPassword ?? '', 'Password copied'),
+  linkRetry: () => { Admin.links = null; Admin.showLinks(); },
   linkCopy: d => copyText(Admin.links?.[d.k] ?? '', 'Link copied'),
   linkNew: async d => {
     if(Admin.links?.[d.k] && !await Modal.confirm(`Make a new ${d.k} link? The old link stops working straight away.`, { title: 'New link', ok: 'Make new link' })) return;
