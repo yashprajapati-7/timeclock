@@ -535,8 +535,14 @@ const Admin = {
     const on = $('.tabs .on'), bar = on?.parentElement;
     if(bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
     tickLive();
+    fitRosterFrame();
   }
 };
+// The roster frame fills the screen below the admin bar.
+function fitRosterFrame(){
+  const f = $('#gjFrame'); if(!f) return;
+  f.style.height = `${Math.max(420, innerHeight - f.getBoundingClientRect().top - 4)}px`;
+}
 
 // ---------- Views ----------
 const kpi = (k, v, cls = '') => html`<div class="kpi ${cls}"><div class="v">${v}</div><div class="k">${k}</div></div>`;
@@ -802,7 +808,15 @@ const Views = {
       </div>`;
   },
 
+  // The Roster tab is the GJ 06 Roster page (public/roster.html), saved in this database. The older grid stays one tap away.
   roster(){
+    if(ui.rosterGrid) return Views.rosterGrid();
+    return html`<div class="gjbar noprint"><span class="muted">GJ 06 Roster · saved in Time Clock</span>
+        <a class="linkbtn" href="/roster.html" target="_blank" rel="noopener">Open full screen</a>
+        <button type="button" class="linkbtn" data-act="rosterView" data-k="grid">Time Clock grid</button></div>
+      <iframe id="gjFrame" class="gjframe" src="/roster.html" title="GJ 06 Roster"></iframe>`;
+  },
+  rosterGrid(){
     const s = db(), w = Pay.rosterWeek(rosterWithDrafts(s), ui.weekStart), today = ymd(Date.now()), changes = draftKeys().length;
     return html`${weekNav()}
       <div class="row noprint actions-grid">
@@ -813,6 +827,7 @@ const Views = {
         <button data-act="rosterClear">Clear week</button>
       </div>
       ${rosterSyncLine(s.rosterSync)}
+      <p class="noprint"><button type="button" class="linkbtn" data-act="rosterView" data-k="gj">Back to GJ 06 Roster</button></p>
       <div class="tablewrap roster-wrap"><table class="roster-grid">
         <thead><tr><th class="rname">Staff</th>${w.days.map((dd, i) => html`<th class="${dd === today ? 'today' : ''}">${DAYS[i]}<br><small>${dd.slice(8)}/${dd.slice(5, 7)}</small></th>`)}<th>Hrs</th></tr></thead>
         <tbody>${w.rows.length ? w.rows.map(r => html`<tr><td class="rname">${r.name}</td>
@@ -1187,6 +1202,7 @@ const Actions = {
     const r = await RemoteStore.call('post', '/api/admin/roster/copy-week', { week });
     if(r) undoToast(`${r.copied} days copied`);
   },
+  rosterView: async d => { ui.rosterGrid = d.k === 'grid'; if(ui.rosterGrid) await Admin.refresh(); else Admin.render(); },
   rosterSync: async () => {
     const r = await RemoteStore.call('post', '/api/admin/roster/sync', {});
     if(r) Toast.show(r.ok ? (r.filled + r.updated ? `Roster updated: ${r.filled + r.updated} day(s) from the roster app` : 'Roster is up to date') : (r.error || r.skippedReason || 'Sync failed'), { ms: 4000 });
@@ -1217,8 +1233,9 @@ const Actions = {
   logout: () => Admin.logout(),
   print: () => window.print(),
   tab: d => {
+    const from = ui.tab;
     Modal.close(false); ui.tab = d.k; Admin.render();
-    if(d.k === 'dashboard') Admin.refresh();
+    if(d.k === 'dashboard' || (from === 'roster' && !ui.rosterGrid)) Admin.refresh();   // pick up roster page edits
     if(d.k === 'settings') Admin.showMyIp();
   },
   week: d => { ui.weekStart = addDays(ui.weekStart, 7 * +d.k); Admin.render(); },
@@ -1555,6 +1572,9 @@ function bindEvents(){
   document.addEventListener('visibilitychange', onFocus);
   window.addEventListener('focus', onFocus);
   window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+  window.addEventListener('resize', fitRosterFrame);
+  // Working inside the roster frame counts as being active (the admin lock watches this page only).
+  window.addEventListener('message', e => { if(e.origin === location.origin && e.data?.tc === 'active' && ui.view === 'admin') Admin.lastActive = Date.now(); });
   api.onUnauthorized = () => { if(ui.view === 'admin') Admin.logout('Admin session expired', { sessionGone: true }); };
 }
 

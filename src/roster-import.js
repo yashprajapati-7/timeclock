@@ -25,7 +25,7 @@ export function offsetWarning(keys, offsetDays){
   return undefined;
 }
 
-function sourceEntries(raw){
+export function sourceEntries(raw){
   return (Array.isArray(raw) ? raw : raw ? [raw] : []).map(e => e?.type === 'shift'
     ? { type: e.category === 'BAKERY' ? 'BAKERY' : 'CAFE', start: e.start, end: e.end }
     : { type: e?.type, start: e?.start, end: e?.end });

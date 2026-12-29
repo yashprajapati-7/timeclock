@@ -542,6 +542,10 @@ dl.details dd{margin:0;font-weight:600;text-align:right;word-break:break-word}
 
 /* Payment slips and hours by week */
 #app.admin .linkbtn,.linkbtn{all:unset;cursor:pointer;color:#1d4ed8;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+/* Roster tab: the GJ 06 Roster page in a frame, edge to edge */
+#app.admin[data-tab="roster"] .wrap:has(.gjframe){padding:0;max-width:none}
+.gjbar{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:8px 14px;font-size:13px}
+.gjframe{display:block;width:100%;border:0;background:#F5F5F5}
 .linkbtn:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px;border-radius:4px}
 .pweektable td.late{color:#b91c1c;font-weight:700}
 .sliplist{display:grid;gap:8px;margin:8px 0 4px}

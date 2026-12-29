@@ -8,6 +8,7 @@ import { kioskRoutes } from './routes/kiosk.js';
 import { adminRoutes } from './routes/admin.js';
 import { exportRoutes } from './routes/exports.js';
 import { rosterRoutes } from './routes/roster.js';
+import { gjRosterRoutes } from './routes/gj-roster.js';
 import { mailRoutes } from './routes/mail.js';
 import { staffRoutes } from './routes/staff.js';
 import { createUndo } from './undo.js';
@@ -33,7 +34,8 @@ export function createApp({ db, clock = Date.now, trustProxy = false, mailer = n
   // Behind a proxy, req.ip / req.secure must come from X-Forwarded-* so lockouts are per client and cookies Secure on HTTPS.
   app.set('trust proxy', trustProxy);
   app.use((req, res, next) => {
-    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
+    // SAMEORIGIN: the admin Roster tab shows /roster.html in a frame; other sites still cannot frame the app.
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin' });
     next();
   });
   app.use('/api', requireJson);
@@ -45,6 +47,7 @@ export function createApp({ db, clock = Date.now, trustProxy = false, mailer = n
   app.use('/api/admin', requireAdmin(ctx), express.json({ limit: '25mb' }));
   app.use('/api/admin/export', exportRoutes(ctx));
   app.use('/api/admin/roster', rosterRoutes(ctx));
+  app.use('/api/admin/gj-roster', gjRosterRoutes(ctx));
   app.use('/api/admin/payslips', mailRoutes(ctx));
   app.use('/api/admin', adminRoutes(ctx));
 
