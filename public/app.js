@@ -322,17 +322,13 @@ const Staff = {
     const range = w ? `${dayLong(w.week)} – ${dayLong(end)} ${end.slice(0, 4)}` : '';
     const mine = Staff.requests.adjust.slice(0, 10);
     return html`
-      <div class="balance">
-        <span>Remaining balance</span><b>${Staff.money(d.balance ?? 0)}</b>
-        <small>${d.overdue > 0 ? html`Overdue ${Staff.money(d.overdue)} · ` : ''}still to be paid to you</small>
-        <div class="bal3"><div><small>Total pay</small><b>${Staff.money(d.earned ?? 0)}</b></div><div><small>Paid to you</small><b>${Staff.money(d.paid ?? 0)}</b></div>
-          <div><small>Remaining</small><b>${Staff.money(d.balance ?? 0)}</b></div></div>
-      </div>
+      <div class="balance"><span>Remaining balance</span><b>${Staff.money(d.balance ?? 0)}</b></div>
       <div class="seg" role="tablist">
         <button role="tab" aria-selected="${Staff.mode === 'week' && Staff.week === lastWeek}" class="${Staff.mode === 'week' && Staff.week === lastWeek ? 'on' : ''}" data-act="staffWeek" data-k="${lastWeek}">Last week</button>
         <button role="tab" aria-selected="${Staff.mode === 'week' && Staff.week === thisWeek}" class="${Staff.mode === 'week' && Staff.week === thisWeek ? 'on' : ''}" data-act="staffWeek" data-k="${thisWeek}">This week</button>
         <button role="tab" aria-selected="${Staff.mode === 'range'}" class="${Staff.mode === 'range' ? 'on' : ''}" data-act="staffRangeTab">Date range</button>
       </div>
+      ${Staff.weekPicker()}
       ${Staff.mode === 'range' ? html`<form class="rangeform" data-submit="staffRange">
           <div><label for="rgFrom">From</label><input id="rgFrom" name="from" type="date" value="${Staff.range.from}" max="${ymd(Date.now())}" required></div>
           <div><label for="rgTo">To</label><input id="rgTo" name="to" type="date" value="${Staff.range.to}" required></div>
@@ -351,6 +347,16 @@ const Staff = {
         <p class="rq-note">“${r.note}”</p>${r.reason ? html`<p class="rq-reason">Reason: ${r.reason}</p>` : ''}</div>`)}</div>` : ''}`;
   },
 
+  // Every week with pay, newest first: ✅ paid in full, ❌ something still to be paid. Picking one opens it.
+  weekPicker(){
+    const list = (Staff.data.weeks ?? []).filter(w => w.tracked && (w.ac + w.c > 0 || w.acPaid + w.cPaid > 0)).slice().sort((a, b) => b.week.localeCompare(a.week));
+    if(!list.length) return '';
+    const sel = Staff.mode === 'week' ? Staff.week : '';
+    return html`<label class="weekpick"><span>Weeks</span><select data-change="staffWeekPick" aria-label="Pick a week">
+      ${sel && !list.some(w => w.week === sel) ? html`<option value="${sel}" selected>${dayLong(sel)} – ${dayLong(addDaysYmd(sel, 6))}</option>` : ''}
+      ${list.map(w => html`<option value="${w.week}" ${w.week === sel ? 'selected' : ''}>${w.left > 0 ? '❌' : '✅'} ${dayLong(w.week)} – ${dayLong(addDaysYmd(w.week, 6))} · ${w.left > 0 ? `${Staff.money(w.left)} to pay` : 'Paid'}</option>`)}
+    </select></label>`;
+  },
   // The week, day by day: clock-in, clock-out, break, hours; then pay, paid and remaining for the week.
   // A timesheet (a week or a date range): times table, then each week's pay; the split shows on tap.
   sheetHtml(w){
@@ -370,11 +376,16 @@ const Staff = {
     </div>`;
   },
   timesTable(w){
-    const dash = html`<span class="muted">–</span>`;
+    const dash = html`<span class="muted">–</span>`, today = ymd(Date.now()), oldest = addDaysYmd(today, -ADJUST_BACK_DAYS);
+    // A day you can still ask to change: the row is a button that opens the request for that day and shift.
+    const can = day => day <= today && day >= oldest;
+    const tap = (day, shiftId = '') => can(day)
+      ? html` data-act="staffAdjustDay" data-day="${day}" data-shift="${shiftId}" tabindex="0" role="button" aria-label="Request a change for ${dayLong(day)}"` : '';
+    const pen = day => can(day) ? html` <span class="pen" aria-hidden="true">✎</span>` : '';
     const rows = w.days.flatMap(x => {
-      const cls = x.day === w.today ? 'today' : '';
-      if(!x.shifts.length) return [html`<tr class="${cls} off"><td class="l">${dayLong(x.day)}</td><td>${dash}</td><td>${dash}</td><td>${dash}</td><td>${dash}</td></tr>`];
-      return x.shifts.sort((a, b) => a.in - b.in).map((s, i) => html`<tr class="${cls}"><td class="l">${i ? '' : dayLong(x.day)}</td>
+      const cls = `${x.day === w.today ? 'today' : ''}${can(x.day) ? ' tapday' : ''}`;
+      if(!x.shifts.length) return [html`<tr class="${cls} off"${tap(x.day)}><td class="l">${dayLong(x.day)}${pen(x.day)}</td><td>${dash}</td><td>${dash}</td><td>${dash}</td><td>${dash}</td></tr>`];
+      return x.shifts.sort((a, b) => a.in - b.in).map((s, i) => html`<tr class="${cls}"${tap(x.day, s.id)}><td class="l">${i ? '' : dayLong(x.day)}${pen(x.day)}</td>
         <td>${fmtTime(s.in)}</td><td>${s.out ? fmtTime(s.out) : html`<b>on shift</b>`}</td>
         <td>${s.breakMin ? html`<span title="${(s.breaks || []).map(b => `${fmtTime(b.start)}–${b.end ? fmtTime(b.end) : '…'}`).join(', ')}">${fmtMin(s.breakMin)}</span>` : dash}</td>
         <td><b>${fmtHM(s.paid)}</b></td></tr>`);
@@ -383,7 +394,7 @@ const Staff = {
         <thead><tr><th class="l">Date</th><th>In</th><th>Out</th><th>Break</th><th>Hours</th></tr></thead>
         <tbody>${rows}</tbody>
         <tfoot><tr class="tot"><td class="l" colspan="4">Total hours</td><td>${fmtHM(w.total)}</td></tr></tfoot>
-      </table></div>`;
+      </table></div><p class="muted tiphint">Wrong time? Tap the day (✎) to ask for a change.</p>`;
   },
 
   details(){
@@ -422,10 +433,10 @@ const Staff = {
   },
 
   // Request adjustment: date → the shift(s) that day (read only) → new times + note.
-  adjustModal(){
-    const today = ymd(Date.now());
+  adjustModal(day, shiftId){
+    const today = ymd(Date.now()), pick = day || today;
     Modal.open(html`<form data-submit="staffAdjustSend"><h2 id="modalTitle">Request adjustment</h2>
-      <label for="adDay">Date</label><input id="adDay" name="day" type="date" value="${today}" max="${today}" min="${addDaysYmd(today, -ADJUST_BACK_DAYS)}" data-change="staffAdjDay" required>
+      <label for="adDay">Date</label><input id="adDay" name="day" type="date" value="${pick}" max="${today}" min="${addDaysYmd(today, -ADJUST_BACK_DAYS)}" data-change="staffAdjDay" required>
       <div id="adShift" style="margin-top:12px"></div>
       <div class="grid pair" style="margin-top:12px">
         <div><label for="adIn">New clock-in</label><input id="adIn" name="newIn" type="time" required></div>
@@ -434,9 +445,9 @@ const Staff = {
       <label for="adNote" style="margin-top:12px">Note (why should it change?)</label><textarea id="adNote" name="note" rows="3" maxlength="300" required></textarea>
       <p class="muted" style="margin:8px 0 0">Your timesheet changes only when your manager accepts.</p>
       <div class="row" style="margin-top:16px"><button class="inv" type="submit">Submit</button><button type="button" data-act="modalCancel">Cancel</button></div></form>`);
-    Staff.adjDay(today);
+    Staff.adjDay(pick, shiftId);
   },
-  async adjDay(day){
+  async adjDay(day, shiftId){
     const box = $('#adShift'); if(!box) return;
     let sheet;
     try{ sheet = await api.get(`/api/staff/week?week=${day}`); }catch(e){ box.textContent = e.message; return; }
@@ -449,7 +460,9 @@ const Staff = {
       <div class="grid pair" style="margin-top:8px"><div><label for="adCi">Current clock-in</label><input id="adCi" readonly value="${fmtTime(Staff.adjShifts[0].in)}"></div>
         <div><label for="adCo">Current clock-out</label><input id="adCo" readonly value="${Staff.adjShifts[0].out ? fmtTime(Staff.adjShifts[0].out) : 'on shift'}"></div></div>`
       : html`<p class="muted" style="margin:0">No shift recorded on this day. Enter the times you worked.</p>`;
-    fill(Staff.adjShifts[0]);
+    const chosen = Staff.adjShifts.find(x => x.id === shiftId);
+    if(chosen && Staff.adjShifts.length > 1){ $('#adPick').value = chosen.id; Staff.adjShift(chosen.id); }
+    else fill(Staff.adjShifts[0]);
   },
   adjShift(id){
     const sh = Staff.adjShifts.find(x => x.id === id); if(!sh) return;
@@ -1263,6 +1276,7 @@ const Actions = {
     Staff.render();
   },
   staffAdjust: () => Staff.adjustModal(),
+  staffAdjustDay: d => Staff.adjustModal(d.day, d.shift),
   modalCancel: () => Modal.close(false),
   logout: () => Admin.logout(),
   print: () => window.print(),
@@ -1429,6 +1443,7 @@ const Changes = {
   weekPick: el => { if(el.value){ ui.weekStart = startOfWeek(new Date(el.value + 'T00:00')); Admin.render(); } },
   staffWeekPick: el => { if(el.value) Staff.loadWeek(el.value); },
   staffAdjDay: el => { if(el.value) Staff.adjDay(el.value); },
+  staffWeekPick: el => { if(el.value) Staff.loadWeek(el.value); },
   staffAdjShift: el => Staff.adjShift(el.value),
   importFile: el => {
     const file = el.files[0]; if(!file) return;
@@ -1593,7 +1608,7 @@ function bindEvents(){
 
   document.addEventListener('keydown', ev => {
     if(Modal.isOpen()) return Modal.onKey(ev);
-    if(ev.key === 'Enter' && ev.target.matches?.('tr.click')) return ev.target.click();
+    if(ev.key === 'Enter' && ev.target.matches?.('tr.click,tr.tapday')) return ev.target.click();
     if(ui.view !== 'kiosk' || ev.target.matches('input,select,textarea')) return;
     if(/^[0-9]$/.test(ev.key)) Kiosk.press(ev.key);
     else if(ev.key === 'Backspace') Kiosk.press('<');
