@@ -112,7 +112,7 @@ table.roster td.col-day:active{background:#F0F0F0}
 
 <div class="topbar">
   <div class="topbar-inner">
-    <span style="display:flex;align-items:center;gap:8px"><a class="tc-back" id="tcBack" href="/" target="_top">&#8249; Time Clock</a><span class="brand-name">GJ 06 Roster</span></span>
+    <span style="display:flex;align-items:center;gap:8px"><a class="tc-back" id="tcBack" href="/" target="_top">&#8249; Time Clock</a><button type="button" class="tc-back" id="tcExit" style="border:0;font-family:inherit;cursor:pointer">&#10005; Exit full screen</button><span class="brand-name">GJ 06 Roster</span></span>
     <div class="week-nav">
       <button class="nav-btn" onclick="changeWeek(-1)">&#8249;</button>
       <span class="week-label" id="weekLabel"></span>
@@ -667,6 +667,12 @@ let toastT;function showToast(msg,ms=2500){const t=document.getElementById('toas
 // Inside the Time Clock admin: tell it you are busy here, so the admin lock does not start while you work.
 ['pointerdown','keydown'].forEach(t=>document.addEventListener(t,()=>{try{if(window.parent!==window)window.parent.postMessage({tc:'active'},location.origin)}catch(e){}},true));
 if(window.top===window)document.getElementById('tcBack').style.display='inline-flex';
+else try{
+  const pd=window.parent.document,ex=document.getElementById('tcExit');
+  const upd=()=>{ex.style.display=pd.fullscreenElement?'inline-flex':'none'};
+  pd.addEventListener('fullscreenchange',upd);upd();
+  ex.onclick=()=>pd.exitFullscreen().catch(()=>{});
+}catch(e){}
 (async function init(){
   try{await loadData()}catch(e){if(e.message!=='Signed out')showToast(e.message,5000)}
   updateWL();

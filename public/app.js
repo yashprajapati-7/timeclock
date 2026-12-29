@@ -811,10 +811,10 @@ const Views = {
   // The Roster tab is the GJ 06 Roster page (public/roster.html), saved in this database. The older grid stays one tap away.
   roster(){
     if(ui.rosterGrid) return Views.rosterGrid();
-    return html`<div class="gjbar noprint"><span class="muted">GJ 06 Roster · saved in Time Clock</span>
-        <a class="linkbtn" href="/roster.html" target="_blank" rel="noopener">Open full screen</a>
-        <button type="button" class="linkbtn" data-act="rosterView" data-k="grid">Time Clock grid</button></div>
-      <iframe id="gjFrame" class="gjframe" src="/roster.html" title="GJ 06 Roster"></iframe>`;
+    return html`<div class="gjbar noprint">
+        <button type="button" class="sm" data-act="rosterFull">Full screen</button>
+        <button type="button" class="sm" data-act="rosterView" data-k="grid">Time Clock grid</button></div>
+      <div id="gjWrap" class="gjwrap"><iframe id="gjFrame" class="gjframe" src="/roster.html" title="GJ 06 Roster"></iframe></div>`;
   },
   rosterGrid(){
     const s = db(), w = Pay.rosterWeek(rosterWithDrafts(s), ui.weekStart), today = ymd(Date.now()), changes = draftKeys().length;
@@ -1201,6 +1201,12 @@ const Actions = {
     if(!await Modal.confirm(`Copy this week onto the week of ${fmtDay(addDays(ui.weekStart, 7))}? Filled days there are replaced; empty days here leave them alone.${extra}`, { title: 'Copy roster', ok: 'Copy' })) return;
     const r = await RemoteStore.call('post', '/api/admin/roster/copy-week', { week });
     if(r) undoToast(`${r.copied} days copied`);
+  },
+  // Full screen for the roster (phones without full screen support, like iPhone, open it in a new tab).
+  rosterFull: () => {
+    const w = $('#gjWrap');
+    if(w?.requestFullscreen && document.fullscreenEnabled) w.requestFullscreen().catch(() => window.open('/roster.html', '_blank', 'noopener'));
+    else window.open('/roster.html', '_blank', 'noopener');
   },
   rosterView: async d => { ui.rosterGrid = d.k === 'grid'; if(ui.rosterGrid) await Admin.refresh(); else Admin.render(); },
   rosterSync: async () => {
