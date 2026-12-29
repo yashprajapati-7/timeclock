@@ -850,8 +850,7 @@ const Views = {
   roster(){
     if(ui.rosterGrid) return Views.rosterGrid();
     return html`<div class="gjbar noprint">
-        <button type="button" class="sm" data-act="rosterFull">Full screen</button>
-        <button type="button" class="sm" data-act="rosterView" data-k="grid">Time Clock grid</button></div>
+        <button type="button" class="sm" data-act="rosterFull">Full screen</button></div>
       <div id="gjWrap" class="gjwrap"><iframe id="gjFrame" class="gjframe" src="/roster.html" title="GJ 06 Roster"></iframe></div>`;
   },
   rosterGrid(){
@@ -1638,8 +1637,10 @@ async function boot(){
   bindEvents();
   await Kiosk.loadInfo();
   render();
-  if(location.hash === '#me') Staff.open();     // staff phone bookmark: straight to My Portal (or its sign-in)
-  if(location.hash === '#admin'){ history.replaceState(null, '', '/'); Admin.open(); }   // /admin and the private admin link
+  // /me (or old #me bookmarks): My Portal. /admin, the private admin link /a/<token> (or old #admin): the admin.
+  const where = location.pathname;
+  if(where === '/me' || location.hash === '#me') Staff.open();
+  else if(where === '/admin' || where.startsWith('/a/') || location.hash === '#admin'){ if(location.hash) history.replaceState(null, '', where); Admin.open(); }
   setInterval(() => {
     const now = Date.now();
     if(ui.view === 'kiosk') Kiosk.tick(now); else if(ui.view === 'admin') Admin.tick(now);

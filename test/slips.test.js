@@ -126,8 +126,8 @@ test('My Portal week: in, out, break and hours per shift, the week pay, paid and
   assert.equal(me.paid, 30);
   assert.equal(me.balance, me.earned - me.paid);
   const r = await request(app).get('/me');
-  assert.equal(r.status, 302);
-  assert.equal(r.headers.location, '/#me');
+  assert.equal(r.status, 200);
+  assert.match(r.text, /<title>My Portal<\/title>/);
 });
 
 test('My Portal date range: days, shifts and the pay of each week in it; bad ranges are refused', async () => {

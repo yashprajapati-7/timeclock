@@ -14,6 +14,7 @@ import { staffRoutes } from './routes/staff.js';
 import { createUndo } from './undo.js';
 import { createSecret } from './secret.js';
 import { linkRoutes, linkPages, linkAdminRoutes } from './routes/links.js';
+import { pageMaker, manifest } from './pages.js';
 
 // Every state-changing API call must be JSON: with SameSite=Strict cookies this is the CSRF defence.
 function requireJson(req, res, next){
@@ -60,10 +61,22 @@ export function createApp({ db, clock = Date.now, trustProxy = false, mailer = n
   // Static UI + the shared pure modules the browser imports. Paths come from ROOT, never the cwd.
   const noCache = { setHeaders: res => res.set('Cache-Control', 'no-cache') };
   app.use('/shared', express.static(path.join(ROOT, 'src', 'shared'), noCache));
-  // Short link for staff: /me opens My Portal.
-  app.get('/me', (req, res) => res.redirect('/#me'));
-  // Admin without the button on the clock: /admin asks for the PIN; the private admin link (/a/<token>) needs none.
-  app.get('/admin', (req, res) => res.redirect('/#admin'));
+  // Each address is its own page with its own name and icon (bookmarks and home-screen icons tell them apart):
+  // / the clock, /me My Portal, /admin the admin (asks for the PIN), /roster.html the roster (admin sign-in).
+  // The private links /a/<token> and /r/<token> are in routes/links.js.
+  const page = pageMaker();
+  const sendPage = (file, kind, mf) => (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(page(file, kind, mf));
+  const STARTS = { clock: '/', portal: '/me', admin: '/admin', roster: '/roster.html' };
+  app.get(['/', '/index.html'], sendPage('index', 'clock', '/manifest/clock.webmanifest'));
+  app.get('/me', sendPage('index', 'portal', '/manifest/portal.webmanifest'));
+  app.get('/admin', sendPage('index', 'admin', '/manifest/admin.webmanifest'));
+  app.get('/roster.html', sendPage('roster', 'roster', '/manifest/roster.webmanifest'));
+  app.get('/manifest/:file', (req, res, next) => {
+    const kind = /^(\w+)\.webmanifest$/.exec(req.params.file)?.[1];
+    if(!STARTS[kind]) return next();
+    res.type('application/manifest+json').send(JSON.stringify(manifest(kind, STARTS[kind])));
+  });
+  ctx.page = page;
   app.use(linkPages(ctx));
   app.use(express.static(path.join(ROOT, 'public'), noCache));
   // eslint-disable-next-line no-unused-vars

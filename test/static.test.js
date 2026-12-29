@@ -41,7 +41,7 @@ test('root index.html untouched and not served', async () => {
   assert.ok(fs.existsSync(path.join(ROOT, 'index.html')));
   const { app } = await makeTestApp();
   assert.ok((await request(app).get('/')).text.includes('type="module"'));
-  assert.equal((await request(app).get('/index.html')).text, read('public/index.html'));
+  assert.ok((await request(app).get('/index.html')).text.includes('<title>Time Clock</title>'));
 });
 
 test('browser scripts parse', () => {

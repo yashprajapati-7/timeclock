@@ -26,8 +26,9 @@ test('admin link: signs in without the PIN and opens the admin; a new link cance
   assert.match(made.admin, /^http:\/\/127\.0\.0\.1:\d+\/a\/[\w-]{43}$/);
   const b = request.agent(app);
   const open = await b.get('/a/' + tokenOf(made.admin));
-  assert.equal(open.status, 302);
-  assert.equal(open.headers.location, '/#admin');
+  assert.equal(open.status, 200, 'the link stays in the address bar, so a bookmark keeps it');
+  assert.match(open.text, /<title>Time Clock Admin<\/title>/);
+  assert.ok(open.text.includes(`/a/${tokenOf(made.admin)}/manifest.webmanifest`));
   assert.equal(open.headers['cache-control'], 'no-store');
   assert.equal((await b.get('/api/auth/me')).status, 200);
   assert.equal((await b.get('/api/admin/state')).status, 200);
@@ -40,7 +41,7 @@ test('admin link: signs in without the PIN and opens the admin; a new link cance
 
   await a.delete('/api/admin/links/admin').type('json');
   assert.equal((await request(app).get('/a/' + tokenOf(again.admin))).status, 404);
-  assert.equal((await request(app).get('/admin')).headers.location, '/#admin');
+  assert.match((await request(app).get('/admin')).text, /<title>Time Clock Admin<\/title>/);
 });
 
 test('roster link: the roster page and roster data only, no admin and no staff changes', async () => {
@@ -114,4 +115,34 @@ test('the clock screen has no Admin button; /admin and the links open it', () =>
   assert.ok(!js.includes('data-act="openAdmin">Admin</button>'));
   assert.ok(js.includes("location.hash === '#admin'"));
   assert.ok(js.includes('id="linkBox"'));
+});
+
+test('each address has its own name, icon and home-screen manifest; private manifests open the link itself', async () => {
+  const { app, a } = await setup();
+  const r = request(app);
+  const pages = { '/': ['Time Clock', 'clock'], '/me': ['My Portal', 'portal'], '/admin': ['Time Clock Admin', 'admin'], '/roster.html': ['GJ 06 Roster', 'roster'] };
+  for(const [url, [title, icon]] of Object.entries(pages)){
+    const p = await r.get(url);
+    assert.equal(p.status, 200, url);
+    assert.ok(p.text.includes(`<title>${title}</title>`), `${url} title`);
+    assert.equal(p.text.match(/<title>/g).length, 1, `${url} one title`);
+    assert.ok(p.text.includes(`/icons/${icon}.svg`) && p.text.includes(`/icons/${icon}-192.png`), `${url} icon`);
+    const mf = /rel="manifest" href="([^"]+)"/.exec(p.text)[1];
+    const m = (await r.get(mf)).body;
+    assert.equal(m.name, title);
+    assert.equal(m.start_url, url === '/roster.html' ? '/roster.html' : url);
+    assert.deepEqual(m.icons.map(i => i.src), [`/icons/${icon}-192.png`, `/icons/${icon}-512.png`]);
+  }
+  for(const f of ['clock', 'portal', 'admin', 'roster']) for(const s of ['.svg', '-192.png', '-512.png'])
+    assert.equal((await r.get(`/icons/${f}${s}`)).status, 200, f + s);
+
+  const links = (await a.post('/api/admin/links/roster').send({})).body;
+  const t = tokenOf(links.roster);
+  const page = (await r.get('/r/' + t)).text;
+  assert.ok(page.includes(`/r/${t}/manifest.webmanifest`) && page.includes('/icons/roster.svg'));
+  const m = (await r.get(`/r/${t}/manifest.webmanifest`)).body;
+  assert.equal(m.start_url, '/r/' + t);
+  assert.equal((await r.get('/r/wrong/manifest.webmanifest')).status, 404);
+  const adm = (await a.post('/api/admin/links/admin').send({})).body;
+  assert.equal((await r.get(`/a/${tokenOf(adm.admin)}/manifest.webmanifest`)).body.start_url, '/a/' + tokenOf(adm.admin));
 });

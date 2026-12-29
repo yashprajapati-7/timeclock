@@ -4,8 +4,7 @@
 // Each token is 32 random bytes kept in settings (adminLinkToken, rosterLinkToken). Making a new link cancels the old one.
 import { Router } from 'express';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
-import path from 'node:path';
-import { ROOT } from '../config.js';
+import { manifest } from '../pages.js';
 import { HttpError } from '../errors.js';
 import * as R from '../repo.js';
 import { COOKIE, createSession, destroyAllSessions } from '../auth/sessions.js';
@@ -24,8 +23,10 @@ const notValid = res => res.status(404).type('text/plain')
 // Private pages: never cached, never indexed, the token never sent on to other sites.
 const privateHeaders = res => res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
 
-export function linkPages({ db, clock, lockouts }){
+// The link stays in the address bar (no redirect), so a bookmark or home-screen icon keeps working without the PIN.
+export function linkPages({ db, clock, lockouts, page }){
   const r = Router();
+  const mf = (kind, t) => `${LINK_PATHS[kind]}${t}/manifest.webmanifest`;
   r.get('/a/:token', (req, res) => {
     privateHeaders(res);
     const lock = lockouts.admin.check(req.ip);
@@ -33,12 +34,18 @@ export function linkPages({ db, clock, lockouts }){
     if(!linkValid(db, 'admin', req.params.token)){ lockouts.admin.fail(req.ip); return notValid(res); }
     res.cookie(COOKIE, createSession(db, clock()), { httpOnly: true, sameSite: 'strict', path: '/', secure: req.secure });
     R.addAudit(db, { ts: clock(), actor: 'Admin', action: 'Admin login', detail: 'private admin link' });
-    res.redirect('/#admin');
+    res.type('html').send(page('index', 'admin', mf('admin', req.params.token)));
   });
   r.get('/r/:token', (req, res) => {
     privateHeaders(res);
     if(!linkValid(db, 'roster', req.params.token)) return notValid(res);
-    res.sendFile(path.join(ROOT, 'public', 'roster.html'));
+    res.type('html').send(page('roster', 'roster', mf('roster', req.params.token)));
+  });
+  // Home-screen manifests for the private links: the icon opens the link itself.
+  for(const kind of ['admin', 'roster']) r.get(`${LINK_PATHS[kind]}:token/manifest.webmanifest`, (req, res) => {
+    privateHeaders(res);
+    if(!linkValid(db, kind, req.params.token)) return notValid(res);
+    res.type('application/manifest+json').send(JSON.stringify(manifest(kind, LINK_PATHS[kind] + req.params.token)));
   });
   return r;
 }
