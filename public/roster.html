@@ -580,6 +580,9 @@ function showPage(n){
 
 function copyToNextWeek(){
   const days=getWeekDates();let copied=0;
+  // Next week already has a roster: ask before replacing it (Copy used to overwrite it without a word).
+  const nextKeys=[];days.forEach(d=>{const n=new Date(d);n.setDate(n.getDate()+7);employees.forEach(emp=>{const ck=`${fd(d)}_${emp.id}`,nk=`${fd(n)}_${emp.id}`;if(shifts[ck]&&getShifts(nk).length&&J(getShifts(nk))!==J(getShifts(ck)))nextKeys.push(nk)})});
+  if(nextKeys.length&&!confirm('Next week already has '+nextKeys.length+' day(s) rostered.\n\nReplace them with this week\'s roster?'))return;
   days.forEach(d=>{
     const n=new Date(d);n.setDate(n.getDate()+7);const cur=fd(d),nxt=fd(n);
     employees.forEach(emp=>{
