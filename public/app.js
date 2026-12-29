@@ -322,20 +322,18 @@ const Staff = {
     const range = w ? `${dayLong(w.week)} – ${dayLong(end)} ${end.slice(0, 4)}` : '';
     const mine = Staff.requests.adjust.slice(0, 10);
     return html`
-      <div class="balance"><span>Remaining balance</span><b>${Staff.money(d.balance ?? 0)}</b></div>
+      <div class="balance"><span>Remaining balance</span><b>${Staff.money(d.balance ?? 0)}</b>${Staff.weekPicker()}</div>
       <div class="seg" role="tablist">
         <button role="tab" aria-selected="${Staff.mode === 'week' && Staff.week === lastWeek}" class="${Staff.mode === 'week' && Staff.week === lastWeek ? 'on' : ''}" data-act="staffWeek" data-k="${lastWeek}">Last week</button>
         <button role="tab" aria-selected="${Staff.mode === 'week' && Staff.week === thisWeek}" class="${Staff.mode === 'week' && Staff.week === thisWeek ? 'on' : ''}" data-act="staffWeek" data-k="${thisWeek}">This week</button>
         <button role="tab" aria-selected="${Staff.mode === 'range'}" class="${Staff.mode === 'range' ? 'on' : ''}" data-act="staffRangeTab">Date range</button>
       </div>
-      ${Staff.weekPicker()}
       ${Staff.mode === 'range' ? html`<form class="rangeform" data-submit="staffRange">
           <div><label for="rgFrom">From</label><input id="rgFrom" name="from" type="date" value="${Staff.range.from}" max="${ymd(Date.now())}" required></div>
           <div><label for="rgTo">To</label><input id="rgTo" name="to" type="date" value="${Staff.range.to}" required></div>
           <button class="inv" type="submit">Show</button></form>
         ${Staff.rangeData ? html`<h2 class="title">${dayLong(Staff.rangeData.from)} – ${dayLong(Staff.rangeData.to)} ${Staff.rangeData.to.slice(0, 4)}</h2>${Staff.sheetHtml(Staff.rangeData)}` : ''}`
       : html`<h2 class="title">${range}</h2>${w ? Staff.sheetHtml(w) : ''}`}
-      <button class="inv wide" data-act="staffAdjust">Request adjustment</button>
       <h3 class="subhead">My payment slips</h3>
       ${Staff.slips.length ? html`<div class="sliplist">${Staff.slips.slice(0, 20).map(x => html`<button class="slipitem" data-act="staffSlip" data-id="${x.id}">
           <span><b>Paid ${dayLong(x.paidOn)} ${x.paidOn.slice(0, 4)}</b><small>${x.weeks.map(k => fmtWeek(k)).join(', ')}</small></span><b>${Staff.money(x.total)}</b></button>`)}</div>`
@@ -352,10 +350,12 @@ const Staff = {
     const list = (Staff.data.weeks ?? []).filter(w => w.tracked && (w.ac + w.c > 0 || w.acPaid + w.cPaid > 0)).slice().sort((a, b) => b.week.localeCompare(a.week));
     if(!list.length) return '';
     const sel = Staff.mode === 'week' ? Staff.week : '';
-    return html`<label class="weekpick"><span>Weeks</span><select data-change="staffWeekPick" aria-label="Pick a week">
-      ${sel && !list.some(w => w.week === sel) ? html`<option value="${sel}" selected>${dayLong(sel)} – ${dayLong(addDaysYmd(sel, 6))}</option>` : ''}
-      ${list.map(w => html`<option value="${w.week}" ${w.week === sel ? 'selected' : ''}>${w.left > 0 ? '❌' : '✅'} ${dayLong(w.week)} – ${dayLong(addDaysYmd(w.week, 6))} · ${w.left > 0 ? `${Staff.money(w.left)} to pay` : 'Paid'}</option>`)}
-    </select></label>`;
+    const dm = d => new Date(d + 'T00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });   // "23 Nov"
+    const span = w => `${dm(w)} – ${dm(addDaysYmd(w, 6))}`;
+    return html`<select class="weekpick" data-change="staffWeekPick" aria-label="Pick a week: ✅ paid, ❌ still to pay">
+      ${sel && !list.some(w => w.week === sel) ? html`<option value="${sel}" selected>${span(sel)}</option>` : ''}
+      ${list.map(w => html`<option value="${w.week}" ${w.week === sel ? 'selected' : ''}>${w.left > 0 ? '❌' : '✅'} ${span(w.week)}${w.left > 0 ? ` · ${Staff.money(w.left)}` : ''}</option>`)}
+    </select>`;
   },
   // The week, day by day: clock-in, clock-out, break, hours; then pay, paid and remaining for the week.
   // A timesheet (a week or a date range): times table, then each week's pay; the split shows on tap.
@@ -1274,7 +1274,6 @@ const Actions = {
     if(!Staff.range.from){ const t = ymd(Date.now()); Staff.range = { from: addDaysYmd(t, -13), to: t }; }
     Staff.render();
   },
-  staffAdjust: () => Staff.adjustModal(),
   staffAdjustDay: d => Staff.adjustModal(d.day, d.shift),
   modalCancel: () => Modal.close(false),
   logout: () => Admin.logout(),

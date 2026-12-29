@@ -65,7 +65,7 @@ test('payments: every employee as a card, tick the ones paid, record a payment; 
   has('name="loginId"'); has('name="password"');
   has('My Portal');
   for(const t of ["['pay', 'My Pay']", "['details', 'My Details']", "['leave', 'Request Leave']", "['rewards', 'My Rewards']"]) has(t);
-  has('data-act="staffAdjust"'); has('/api/staff/adjust-requests'); has('/api/staff/leave-requests');
+  has('data-act="staffAdjustDay"'); has('/api/staff/adjust-requests'); has('/api/staff/leave-requests');
   has("['requests','Requests']"); has('data-act="reqApprove"'); has('data-act="reqDecline"');
 });
 
